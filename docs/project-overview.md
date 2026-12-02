@@ -10,7 +10,8 @@ Scope: local development only (`runserver`, SQLite). Production settings, HTTPS 
   - `models.py`: `Folder` and `Note`.
   - `views.py`, `urls.py`: the page and the JSON API.
   - `templates/notes/index.html`: the single page. `templates/registration/login.html`: login.
-  - `static/notes/app.js` (all frontend logic, vanilla JS in one IIFE), `style.css`, `vendor/marked.min.js` and `vendor/purify.min.js` (vendored, no CDN, no build step).
+  - `tools/codemirror/`: source of the CodeMirror bundle. Rebuild with `cd tools/codemirror && npm ci && npm run build` (needs Node). The output `static/notes/vendor/codemirror.bundle.js` is committed.
+  - `static/notes/app.js` (all frontend logic, vanilla JS in one IIFE), `style.css`, `vendor/marked.min.js`, `vendor/purify.min.js` and `vendor/codemirror.bundle.js` (vendored, no CDN, no build step).
   - `tests.py` (API tests), `test_ui.py` (Playwright UI tests).
 - `.opencode/agents/`: project agents `security` (read-only reviewer on Claude Opus) and `issue-manager` (interviews the user, writes briefs to `docs/issues/`).
 
@@ -40,11 +41,12 @@ Rules:
 - Accounts are created by an admin. There is no signup page, and password reset URLs from `django.contrib.auth.urls` are reachable.
 
 ## Frontend behavior (`app.js`)
-- **Tree:** folders expand and collapse on click. A click selects. Labels use `textContent`.
+- **Icons:** inline Lucide SVGs (MIT), no icon library or CDN. Toolbar buttons Save, New note, New folder, Rename and Delete are icon-only, with `aria-label` and `title` tooltips; Log out keeps its text. Tree rows show a chevron (rotated when open), an open or closed folder icon (amber) and a note icon (blue-gray). Save is blue when enabled; Delete turns red on hover.
+- **Tree:** a click selects. Folders expand and collapse only via the chevron or a double-click on the row. Labels use `textContent`.
 - **New note, New folder:** created in the selected folder, or in the selected note's folder, or at the root when nothing is selected. A new note is created on the server at once as "Untitled" and opened.
 - **Rename:** folders only (button or F2). A note's title changes only through Save. **Delete:** notes and folders. A folder delete confirms and states the number of notes and subfolders.
 - **No moving** of items, no tabs: one note is open at a time.
-- **Editor:** single-line title above a Markdown textarea, with a live preview rendered by `marked` and sanitized by DOMPurify.
+- **Editor:** single-line title above a CodeMirror 6 editor (dark theme, Markdown with highlighted fenced code in 12 languages, line wrapping, undo, search). VS Code line shortcuts work: Alt+Up/Down moves lines, Shift+Alt+Up/Down copies them. A live preview is rendered by `marked` and sanitized by DOMPurify. `#body` is the editor's contenteditable element. `el.body.value` in `app.js` is a shim over the editor.
 - **Save:** manual, with the button or Ctrl/Cmd+S. It writes title and body together. It is enabled only when the note differs from its saved text.
 - **Conflict (409):** a confirm dialog offers overwrite (`force`) or keep editing.
 - **Drafts:** edits autosave to `localStorage` after 300 ms under `notebook:<userId>:draft:<noteId>`, with `{title, body, base, savedAt}`.
@@ -55,8 +57,8 @@ Rules:
   - When the tree loads, drafts of the user whose note no longer exists are deleted.
 
 ## Tests
-- Run with `uv run python manage.py test notes`: 82 tests, about 80 s. `notes.tests` is the API suite and is quick.
-- UI tests drive headless Chromium through Django's live server. Run `uv run playwright install chromium` once.
+- Run with `uv run python manage.py test notes`: 103 tests, about 110 s. `notes.tests` is the API suite and is quick.
+- UI tests drive headless Chromium through Django's live server. Run `uv run playwright install chromium firefox` once; one double-click test also runs in Firefox.
 - Not covered: the native `beforeunload` tab-close warning, and the F2 shortcut.
 - Project rules (in `AGENTS.md`): test-driven development, a feature branch per feature, tests at API and UI level, the `tester` subagent writes and runs tests.
 

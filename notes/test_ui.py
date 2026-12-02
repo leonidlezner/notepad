@@ -13,11 +13,13 @@ User = get_user_model()
 
 
 class UITestCase(StaticLiveServerTestCase):
+    browser_name = 'chromium'
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.playwright = sync_playwright().start()
-        cls.browser = cls.playwright.chromium.launch()
+        cls.browser = getattr(cls.playwright, cls.browser_name).launch()
 
     @classmethod
     def tearDownClass(cls):
@@ -62,6 +64,11 @@ class UITestCase(StaticLiveServerTestCase):
     def row(self, text):
         return self.page.locator('#tree .row', has_text=text)
 
+    def body_text(self):
+        return self.page.evaluate(
+            "[...document.querySelectorAll('#body .cm-line')].map(l => l.textContent).join('\\n')"
+        )
+
     def status(self):
         return self.page.locator('#status').inner_text()
 
@@ -93,8 +100,46 @@ class AuthUITests(UITestCase):
         bob = User.objects.create_user('bob', password='pw')
         Note.objects.create(owner=bob, title='Bobs')
         self.open_app()
+        self.row('Mine').wait_for()
         self.assertEqual(self.row('Mine').count(), 1)
         self.assertEqual(self.row('Bobs').count(), 0)
+
+
+class FolderDoubleClickUITests(UITestCase):
+    # Real mouse events: two clicks in quick succession, like a user double-clicking.
+    def double_click_name(self, text):
+        box = self.row(text).locator('.label').bounding_box()
+        self.page.mouse.click(
+            box['x'] + box['width'] / 2,
+            box['y'] + box['height'] / 2,
+            click_count=2,
+            delay=80,
+        )
+
+    def is_selected(self, text):
+        return 'selected' in self.row(text).get_attribute('class').split()
+
+    def test_double_click_folder_name_toggles_once_and_selects(self):
+        folder = Folder.objects.create(owner=self.user, name='F')
+        Note.objects.create(owner=self.user, title='Inside', folder=folder)
+        self.open_app()
+        self.assertEqual(self.row('Inside').count(), 0)
+
+        self.double_click_name('F')
+        self.row('Inside').wait_for()
+        self.page.wait_for_timeout(300)
+        self.assertEqual(self.row('Inside').count(), 1)
+        self.assertTrue(self.is_selected('F'))
+
+        self.double_click_name('F')
+        self.page.wait_for_function('document.querySelectorAll("#tree .row").length === 1')
+        self.page.wait_for_timeout(300)
+        self.assertEqual(self.row('Inside').count(), 0)
+        self.assertTrue(self.is_selected('F'))
+
+
+class FolderDoubleClickFirefoxUITests(FolderDoubleClickUITests):
+    browser_name = 'firefox'
 
 
 class EditorUITests(UITestCase):
@@ -112,7 +157,7 @@ class EditorUITests(UITestCase):
         self.row('Hello').click()
         self.page.wait_for_selector('#editor:not([hidden])')
         self.assertEqual(self.page.input_value('#title'), 'Hello')
-        self.assertEqual(self.page.input_value('#body'), '# Heading\n\ntext')
+        self.assertEqual(self.body_text(), '# Heading\n\ntext')
         self.assertEqual(self.page.locator('#preview h1').inner_text(), 'Heading')
 
     def test_live_preview_updates_while_typing(self):
@@ -182,6 +227,95 @@ class EditorUITests(UITestCase):
         self.assertEqual(note.title, 'Untitled')
 
 
+class CodeMirrorEditorUITests(UITestCase):
+    LINE_COLOR_JS = """(text) => {
+        const line = [...document.querySelectorAll('#body .cm-line')]
+            .find(l => l.innerText.includes(text));
+        if (!line) return null;
+        const span = line.querySelector('span');
+        return getComputedStyle(span || line).color;
+    }"""
+
+    def open_note(self, body):
+        Note.objects.create(owner=self.user, title='N', body=body)
+        self.open_app()
+        self.row('N').click()
+        self.page.wait_for_selector('#editor-host .cm-editor')
+        self.page.wait_for_selector('#body .cm-line')
+
+    def test_editor_is_codemirror_not_textarea(self):
+        self.open_note('text')
+        self.assertEqual(self.page.locator('textarea#body').count(), 0)
+        self.assertEqual(self.page.locator('#editor-host .cm-editor').count(), 1)
+        self.assertEqual(self.page.locator('#body').get_attribute('contenteditable'), 'true')
+
+    def test_markdown_heading_and_python_fence_are_highlighted(self):
+        self.open_note('# Title\n\nplain text\n\n```python\ndef greet(): return 1\n```')
+        plain = self.page.evaluate(self.LINE_COLOR_JS, 'plain text')
+        heading = self.page.evaluate(self.LINE_COLOR_JS, 'Title')
+        self.assertGreaterEqual(self.page.locator('#body .cm-line span').count(), 1)
+        self.assertNotEqual(heading, plain)
+        python_js = """() => [...document.querySelectorAll('#body .cm-line')]
+                .filter(l => l.innerText.includes('def greet'))
+                .flatMap(l => [...l.querySelectorAll('span')])
+                .map(s => getComputedStyle(s).color)"""
+        self.page.wait_for_function(f'({python_js})().length > 0')
+        python_colors = self.page.evaluate(python_js)
+        self.assertTrue(python_colors, 'python line has no highlighted span')
+        self.assertTrue(any(c != plain for c in python_colors), python_colors)
+
+    def test_alt_arrow_up_moves_line_up(self):
+        self.open_note('one\ntwo\nthree')
+        self.page.locator('#body .cm-line', has_text='two').click()
+        self.page.keyboard.press('Alt+ArrowUp')
+        self.assertEqual(self.body_text(), 'two\none\nthree')
+        self.page.wait_for_selector('#tree .dot')
+        self.assertTrue(self.page.locator('#btn-save').is_enabled())
+
+    def test_alt_arrow_down_moves_line_down(self):
+        self.open_note('one\ntwo\nthree')
+        self.page.locator('#body .cm-line', has_text='one').click()
+        self.page.keyboard.press('Alt+ArrowDown')
+        self.assertEqual(self.body_text(), 'two\none\nthree')
+        self.page.wait_for_selector('#tree .dot')
+        self.assertTrue(self.page.locator('#btn-save').is_enabled())
+
+    def test_shift_alt_arrow_down_copies_line_down(self):
+        self.open_note('one\ntwo\nthree')
+        self.page.locator('#body .cm-line', has_text='two').click()
+        self.page.keyboard.press('Shift+Alt+ArrowDown')
+        self.assertEqual(self.body_text(), 'one\ntwo\ntwo\nthree')
+        self.page.wait_for_selector('#tree .dot')
+
+    def test_shift_alt_arrow_up_copies_line_up(self):
+        self.open_note('one\ntwo\nthree')
+        self.page.locator('#body .cm-line', has_text='three').click()
+        self.page.keyboard.press('Shift+Alt+ArrowUp')
+        self.assertEqual(self.body_text(), 'one\ntwo\nthree\nthree')
+        self.page.wait_for_selector('#tree .dot')
+
+    def test_typing_in_editor_updates_preview(self):
+        self.open_note('')
+        self.page.click('#body')
+        self.page.keyboard.type('## Live')
+        self.page.wait_for_function(
+            "[...document.querySelectorAll('#preview h2')].some(h => h.innerText === 'Live')"
+        )
+        self.assertEqual(self.page.locator('#preview h2').inner_text(), 'Live')
+
+    def test_ctrl_s_saves_typed_editor_content(self):
+        note = Note.objects.create(owner=self.user, title='N', body='')
+        self.open_app()
+        self.row('N').click()
+        self.page.wait_for_selector('#body .cm-line')
+        self.page.click('#body')
+        self.page.keyboard.type('saved from editor')
+        self.page.keyboard.press('Control+s')
+        self.page.wait_for_function("document.getElementById('btn-save').disabled")
+        note.refresh_from_db()
+        self.assertEqual(note.body, 'saved from editor')
+
+
 class TreeUITests(UITestCase):
     def test_new_folder_and_note_inside_selected_folder(self):
         self.open_app()
@@ -199,7 +333,7 @@ class TreeUITests(UITestCase):
         folder = Folder.objects.create(owner=self.user, name='F')
         Note.objects.create(owner=self.user, title='Existing', folder=folder)
         self.open_app()
-        self.row('F').click()
+        self.row('F').locator('.icon-chevron').click()
         self.row('Existing').click()
         self.page.click('#btn-new-note')
         self.page.wait_for_function('document.querySelectorAll("#tree .row").length === 3')
@@ -221,15 +355,73 @@ class TreeUITests(UITestCase):
         self.row('Inner').wait_for()
         self.assertEqual(Folder.objects.get(name='Inner').parent.name, 'Outer')
 
+    def is_selected(self, text):
+        return 'selected' in self.row(text).get_attribute('class').split()
+
     def test_folder_expand_and_collapse(self):
         folder = Folder.objects.create(owner=self.user, name='F')
         Note.objects.create(owner=self.user, title='Inside', folder=folder)
         self.open_app()
         self.assertEqual(self.row('Inside').count(), 0)
-        self.row('F').click()
+        self.row('F').locator('.icon-chevron').click()
         self.assertEqual(self.row('Inside').count(), 1)
-        self.row('F').click()
+        self.row('F').locator('.icon-chevron').click()
         self.assertEqual(self.row('Inside').count(), 0)
+
+    def test_click_name_on_collapsed_folder_selects_and_keeps_collapsed(self):
+        folder = Folder.objects.create(owner=self.user, name='F')
+        Note.objects.create(owner=self.user, title='Inside', folder=folder)
+        self.open_app()
+        self.row('F').locator('.label').click()
+        self.page.wait_for_function('document.querySelector("#tree .row.selected") !== null')
+        self.assertTrue(self.is_selected('F'))
+        self.assertEqual(self.row('Inside').count(), 0)
+
+    def test_click_name_on_expanded_folder_selects_and_keeps_expanded(self):
+        folder = Folder.objects.create(owner=self.user, name='F')
+        Note.objects.create(owner=self.user, title='Inside', folder=folder)
+        self.open_app()
+        self.row('F').locator('.icon-chevron').click()
+        self.assertEqual(self.row('Inside').count(), 1)
+        self.row('Inside').wait_for()
+        self.row('F').locator('.label').click()
+        self.page.wait_for_function('document.querySelector("#tree .row.selected") !== null')
+        self.assertTrue(self.is_selected('F'))
+        self.assertEqual(self.row('Inside').count(), 1)
+
+    def test_click_chevron_toggles_without_needing_selection(self):
+        folder = Folder.objects.create(owner=self.user, name='F')
+        Note.objects.create(owner=self.user, title='Inside', folder=folder)
+        self.open_app()
+        self.row('F').locator('.icon-chevron').click()
+        self.row('Inside').wait_for()
+        self.assertEqual(self.row('Inside').count(), 1)
+        self.row('F').locator('.icon-chevron').click()
+        self.page.wait_for_function('document.querySelectorAll("#tree .row").length === 1')
+        self.assertEqual(self.row('Inside').count(), 0)
+
+    def test_double_click_folder_row_toggles_exactly_once(self):
+        folder = Folder.objects.create(owner=self.user, name='F')
+        Note.objects.create(owner=self.user, title='Inside', folder=folder)
+        self.open_app()
+        self.row('F').dblclick()
+        self.row('Inside').wait_for()
+        self.assertEqual(self.row('Inside').count(), 1)
+        self.assertTrue(self.is_selected('F'))
+        self.row('F').dblclick()
+        self.page.wait_for_function('document.querySelectorAll("#tree .row").length === 1')
+        self.assertEqual(self.row('Inside').count(), 0)
+
+    def test_creating_note_in_collapsed_selected_folder_expands_it(self):
+        folder = Folder.objects.create(owner=self.user, name='F')
+        Note.objects.create(owner=self.user, title='Inside', folder=folder)
+        self.open_app()
+        self.row('F').locator('.label').click()
+        self.assertEqual(self.row('Inside').count(), 0)
+        self.page.click('#btn-new-note')
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.assertEqual(self.row('Inside').count(), 1)
+        self.assertEqual(Note.objects.filter(folder=folder).count(), 2)
 
     def test_rename_folder(self):
         folder = Folder.objects.create(owner=self.user, name='Old')
@@ -290,10 +482,10 @@ class TreeUITests(UITestCase):
         folder = Folder.objects.create(owner=self.user, name='F')
         Note.objects.create(owner=self.user, title='Inside', folder=folder)
         self.open_app()
-        self.row('F').click()
+        self.row('F').locator('.icon-chevron').click()
         self.row('Inside').click()
         self.page.wait_for_selector('#editor:not([hidden])')
-        self.row('F').click()
+        self.row('F').locator('.label').click()
         self.page.click('#btn-delete')
         self.page.wait_for_selector('#editor[hidden]', state='attached')
         self.assertEqual(Note.objects.count(), 0)
@@ -373,7 +565,7 @@ class DraftUITests(UITestCase):
         self.page.wait_for_function("!document.querySelector('#tree .dot')", timeout=1500)
         self.dialogs.clear()
         self.row('B').click()
-        self.page.wait_for_function('document.getElementById("body").value === "b"')
+        self.page.wait_for_function('document.getElementById("body").innerText === "b"')
         self.assertEqual(self.dialogs, [])
         self.page.click('#logout-form button')
         self.page.wait_for_url('**/accounts/login/')
@@ -412,7 +604,7 @@ class DraftUITests(UITestCase):
         self.page.wait_for_selector('#editor:not([hidden])')
         self.assertEqual(self.dialogs[-1][0], 'confirm')
         self.assertIn('newer unsaved version', self.dialogs[-1][1])
-        self.assertEqual(self.page.input_value('#body'), 'unsaved work')
+        self.assertEqual(self.body_text(), 'unsaved work')
         self.assertTrue(self.page.locator('#btn-save').is_enabled())
 
     def test_draft_can_be_declined(self):
@@ -426,7 +618,7 @@ class DraftUITests(UITestCase):
         self.dialog_accept = False
         self.row('T').click()
         self.page.wait_for_selector('#editor:not([hidden])')
-        self.assertEqual(self.page.input_value('#body'), 'server')
+        self.assertEqual(self.body_text(), 'server')
         self.assertEqual(self.draft_keys(), [])
 
     def test_older_draft_is_not_offered(self):
@@ -440,7 +632,7 @@ class DraftUITests(UITestCase):
         self.row('T').click()
         self.page.wait_for_selector('#editor:not([hidden])')
         self.assertEqual(self.dialogs, [])
-        self.assertEqual(self.page.input_value('#body'), 'server')
+        self.assertEqual(self.body_text(), 'server')
         self.assertEqual(self.draft_keys(), [])
 
     def test_switching_from_dirty_note_asks_and_discards_draft_on_confirm(self):
@@ -451,7 +643,7 @@ class DraftUITests(UITestCase):
         self.page.fill('#body', 'changed')
         self.page.wait_for_function('Object.keys(localStorage).some(k => k.startsWith("notebook:"))')
         self.row('B').click()
-        self.page.wait_for_function('document.getElementById("body").value === "b"')
+        self.page.wait_for_function('document.getElementById("body").innerText === "b"')
         self.assertEqual(self.dialogs[-1][0], 'confirm')
         self.assertIn('unsaved', self.dialogs[-1][1])
         self.assertEqual(self.draft_keys(), [])
@@ -470,7 +662,7 @@ class DraftUITests(UITestCase):
         self.row('B').click()
         self.page.wait_for_timeout(300)
         self.assertEqual(len(self.dialogs), 1)
-        self.assertEqual(self.page.input_value('#body'), 'changed')
+        self.assertEqual(self.body_text(), 'changed')
         self.assertEqual(len(self.draft_keys()), 1)
         self.assertIn('selected', self.row('A').get_attribute('class'))
         self.assertNotIn('selected', self.row('B').get_attribute('class'))
@@ -485,7 +677,7 @@ class DraftUITests(UITestCase):
         self.page.click('#btn-new-note')
         self.page.wait_for_timeout(300)
         self.assertEqual(Note.objects.count(), 1)
-        self.assertEqual(self.page.input_value('#body'), 'changed')
+        self.assertEqual(self.body_text(), 'changed')
         self.assertEqual(len(self.draft_keys()), 1)
 
         self.dialog_accept = True
@@ -500,7 +692,7 @@ class DraftUITests(UITestCase):
         self.open_app()
         self.row('A').click()
         self.row('B').click()
-        self.page.wait_for_function('document.getElementById("body").value === "b"')
+        self.page.wait_for_function('document.getElementById("body").innerText === "b"')
         self.page.click('#btn-new-note')
         self.page.wait_for_function('document.getElementById("title").value === "Untitled"')
         self.assertEqual(self.dialogs, [])
@@ -513,7 +705,7 @@ class DraftUITests(UITestCase):
         self.row('A').click()
         self.page.wait_for_timeout(200)
         self.assertEqual(self.dialogs, [])
-        self.assertEqual(self.page.input_value('#body'), 'changed')
+        self.assertEqual(self.body_text(), 'changed')
 
     def test_logout_deletes_drafts_after_confirmation(self):
         Note.objects.create(owner=self.user, title='T')
@@ -555,7 +747,7 @@ class DraftUITests(UITestCase):
         self.row('T').click()
         self.page.wait_for_selector('#editor:not([hidden])')
         self.assertEqual(self.dialogs, [])
-        self.assertEqual(self.page.input_value('#body'), 'server')
+        self.assertEqual(self.body_text(), 'server')
 
     def set_draft(self, key, savedAt=9999999999999):
         self.page.evaluate(
@@ -634,5 +826,66 @@ class ConflictUITests(UITestCase):
         )
         note.refresh_from_db()
         self.assertEqual(note.body, 'elsewhere')
-        self.assertEqual(self.page.input_value('#body'), 'mine')
+        self.assertEqual(self.body_text(), 'mine')
         self.assertTrue(self.page.locator('#btn-save').is_enabled())
+
+
+class IconUITests(UITestCase):
+    TOOLBAR = [
+        ('#btn-save', 'Save'),
+        ('#btn-new-note', 'New note'),
+        ('#btn-new-folder', 'New folder'),
+        ('#btn-rename', 'Rename'),
+        ('#btn-delete', 'Delete'),
+    ]
+
+    def test_toolbar_buttons_are_icon_only_with_aria_labels(self):
+        self.open_app()
+        for selector, label in self.TOOLBAR:
+            with self.subTest(button=selector):
+                button = self.page.locator(selector)
+                self.assertGreaterEqual(button.locator('svg').count(), 1)
+                self.assertEqual(button.inner_text().strip(), '')
+                self.assertEqual(button.get_attribute('aria-label'), label)
+                self.assertTrue(button.get_attribute('title'))
+
+    def test_logout_button_keeps_text(self):
+        self.open_app()
+        self.assertEqual(self.page.locator('#logout-form button').inner_text().strip(), 'Log out')
+
+    def test_folder_row_has_chevron_and_folder_icon(self):
+        Folder.objects.create(owner=self.user, name='F')
+        self.open_app()
+        row = self.row('F')
+        self.assertEqual(row.locator('svg.icon-chevron').count(), 1)
+        self.assertEqual(row.locator('svg.icon-folder').count(), 1)
+
+    def test_folder_icon_and_chevron_change_when_expanded(self):
+        folder = Folder.objects.create(owner=self.user, name='F')
+        Note.objects.create(owner=self.user, title='Inside', folder=folder)
+        self.open_app()
+        row = self.row('F')
+        self.assertEqual(row.locator('.icon-folder').count(), 1)
+        self.assertEqual(row.locator('.icon-folder-open').count(), 0)
+        self.assertEqual(row.locator('.icon-chevron.expanded').count(), 0)
+        row.locator('.icon-chevron').click()
+        self.page.wait_for_selector('#tree .row:has-text("Inside")')
+        row = self.row('F')
+        self.assertEqual(row.locator('.icon-folder-open').count(), 1)
+        self.assertEqual(row.locator('.icon-folder').count(), 0)
+        self.assertEqual(row.locator('.icon-chevron.expanded').count(), 1)
+
+    def test_note_row_has_note_icon(self):
+        Note.objects.create(owner=self.user, title='N')
+        self.open_app()
+        self.assertEqual(self.row('N').locator('svg.icon-note').count(), 1)
+
+    def test_row_text_has_no_emoji_or_arrows(self):
+        Folder.objects.create(owner=self.user, name='F')
+        Note.objects.create(owner=self.user, title='N')
+        self.open_app()
+        for name in ('F', 'N'):
+            with self.subTest(row=name):
+                text = self.row(name).inner_text()
+                self.assertFalse(any(c in text for c in '▸▾📁📄'), repr(text))
+                self.assertEqual(text.strip(), name)
