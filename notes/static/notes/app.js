@@ -10,8 +10,14 @@
     save: $('btn-save'), newNote: $('btn-new-note'), newFolder: $('btn-new-folder'),
     rename: $('btn-rename'), del: $('btn-delete'), status: $('status'),
     tree: $('tree'), editor: $('editor'), empty: $('empty'),
-    title: $('title'), body: $('body'), preview: $('preview'),
+    title: $('title'), preview: $('preview'),
     logout: $('logout-form'),
+  };
+
+  const cm = window.NotebookEditor.create({ parent: $('editor-host'), onChange: () => onEdit() });
+  el.body = {
+    get value() { return cm.getValue(); },
+    set value(text) { cm.setValue(text); },
   };
 
   const state = {
@@ -323,7 +329,12 @@
     row.style.setProperty('--depth', depth);
     if (state.selected && state.selected.type === type && state.selected.id === id) row.classList.add('selected');
     if (type === 'folder') {
-      row.appendChild(makeIcon('chevron', open ? 'expanded' : ''));
+      const chevron = makeIcon('chevron', open ? 'expanded' : '');
+      chevron.addEventListener('click', (event) => {
+        event.stopPropagation();
+        toggleFolder(id);
+      });
+      row.appendChild(chevron);
       row.appendChild(makeIcon(open ? 'folder-open' : 'folder'));
     } else {
       row.appendChild(makeIcon('note'));
@@ -339,19 +350,28 @@
       dot.textContent = '•';
       row.appendChild(dot);
     }
-    row.addEventListener('click', () => onRowClick(type, id));
+    row.addEventListener('click', (event) => {
+      // Selecting re-renders the tree, so the browser may not fire dblclick on the new row; use the click count instead.
+      if (type === 'folder' && event.detail === 2) {
+        toggleFolder(id);
+        return;
+      }
+      onRowClick(type, id);
+    });
     li.appendChild(row);
     return li;
+  }
+
+  function toggleFolder(id) {
+    if (state.expanded.has(id)) state.expanded.delete(id);
+    else state.expanded.add(id);
+    renderTree();
   }
 
   async function onRowClick(type, id) {
     const opensOtherNote = type === 'note' && !(state.current && state.current.id === id);
     if (opensOtherNote && !confirmDiscardChanges()) return;
     state.selected = { type, id };
-    if (type === 'folder') {
-      if (state.expanded.has(id)) state.expanded.delete(id);
-      else state.expanded.add(id);
-    }
     refreshControls();
     renderTree();
     if (type === 'note') await openNote(id);
@@ -472,7 +492,6 @@
   // ---------- Events ----------
 
   el.title.addEventListener('input', onEdit);
-  el.body.addEventListener('input', onEdit);
   el.save.addEventListener('click', () => save());
   el.newNote.addEventListener('click', createNote);
   el.newFolder.addEventListener('click', createFolder);

@@ -42,11 +42,10 @@ main { flex: 1; display: flex; min-height: 0; }
   background: #1e1e1e; color: #eee; border: 0; border-bottom: 1px solid #333; outline: none;
 }
 #panes { flex: 1; display: flex; min-height: 0; }
-#body {
-  flex: 1; min-width: 0; resize: none; padding: 12px 14px; border: 0; outline: none;
-  background: #1e1e1e; color: #d4d4d4; border-right: 1px solid #333;
-  font: 14px/1.5 ui-monospace, Menlo, Consolas, monospace;
-}
+#editor-host { flex: 1; min-width: 0; min-height: 0; display: flex; border-right: 1px solid #333; }
+#editor-host .cm-editor { flex: 1; min-width: 0; height: 100%; background: #1e1e1e; font-size: 14px; }
+#editor-host .cm-editor.cm-focused { outline: none; }
+#editor-host .cm-scroller { font-family: ui-monospace, Menlo, Consolas, monospace; line-height: 1.5; }
 #preview { flex: 1; min-width: 0; overflow: auto; padding: 12px 18px; background: #1b1b1b; }
 #preview pre, #preview code { background: #2b2b2b; border-radius: 3px; }
 #preview pre { padding: 8px 10px; overflow: auto; }

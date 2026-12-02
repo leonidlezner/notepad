@@ -26,7 +26,7 @@
     <section id="editor" hidden>
       <input id="title" type="text" placeholder="Title" aria-label="Title" autocomplete="off">
       <div id="panes">
-        <textarea id="body" aria-label="Body" spellcheck="false"></textarea>
+        <div id="editor-host"></div>
         <div id="preview"></div>
       </div>
     </section>
@@ -34,6 +34,7 @@
   </main>
   <script src="{% static 'notes/vendor/marked.min.js' %}"></script>
   <script src="{% static 'notes/vendor/purify.min.js' %}"></script>
+  <script src="{% static 'notes/vendor/codemirror.bundle.js' %}"></script>
   <script src="{% static 'notes/app.js' %}"></script>
 </body>
 </html>

@@ -23,6 +23,10 @@
 - Run everything with `uv run python manage.py test notes`. The UI tests take about 40s, so use `notes.tests` for quick API checks.
 - Use the tester subagent for writing and running tests
 
+## External libs
+
+- Only use external libs which are activly maintained
+
 ## Docs
 
 - Read `docs/project-overview.md` for the current state of the app: data model, API, frontend behavior, tests and known gaps. Original requirements: `docs/mvp-requirements.md`.
