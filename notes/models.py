@@ -1,6 +1,7 @@
 import uuid
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 
 
@@ -13,6 +14,23 @@ class Folder(models.Model):
 
     class Meta:
         ordering = ['name', 'created_at']
+
+    def clean(self):
+        if self.parent_id is None:
+            return
+        if self.parent.owner_id != self.owner_id:
+            raise ValidationError({'parent': 'The parent folder must belong to the same user.'})
+        seen = set()
+        ancestor = self.parent
+        while ancestor is not None and ancestor.pk not in seen:
+            if ancestor.pk == self.pk:
+                raise ValidationError({'parent': 'A folder cannot be placed inside itself.'})
+            seen.add(ancestor.pk)
+            ancestor = ancestor.parent
+
+    def save(self, *args, **kwargs):
+        self.clean()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.name
@@ -29,6 +47,14 @@ class Note(models.Model):
 
     class Meta:
         ordering = ['title', 'created_at']
+
+    def clean(self):
+        if self.folder_id is not None and self.folder.owner_id != self.owner_id:
+            raise ValidationError({'folder': 'The folder must belong to the same user.'})
+
+    def save(self, *args, **kwargs):
+        self.clean()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.title

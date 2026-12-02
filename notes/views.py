@@ -93,13 +93,17 @@ def own_folder_or_404(user, folder_id):
 
 def count_contents(folder):
     folders = 0
-    notes = folder.notes.count()
-    stack = list(folder.children.all())
+    notes = 0
+    seen = {folder.pk}
+    stack = [folder]
     while stack:
-        child = stack.pop()
-        folders += 1
-        notes += child.notes.count()
-        stack.extend(child.children.all())
+        current = stack.pop()
+        notes += current.notes.filter(owner=folder.owner).count()
+        for child in current.children.filter(owner=folder.owner):
+            if child.pk not in seen:
+                seen.add(child.pk)
+                folders += 1
+                stack.append(child)
     return folders, notes
 
 

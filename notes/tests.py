@@ -1,6 +1,7 @@
 import json
 
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
 
@@ -270,3 +271,78 @@ class InputValidationTests(ApiTestCase):
             'post', reverse('api-folders'), {'name': 'X', 'parent': '00000000-0000-0000-0000-000000000000'}
         )
         self.assertEqual(response.status_code, 404)
+
+
+class ModelIntegrityTests(ApiTestCase):
+    def test_folder_cannot_be_its_own_parent(self):
+        folder = Folder.objects.create(owner=self.user, name='A')
+        folder.parent = folder
+        with self.assertRaises(ValidationError):
+            folder.save()
+        folder.refresh_from_db()
+        self.assertIsNone(folder.parent)
+
+    def test_folder_cannot_be_moved_into_its_own_subtree(self):
+        a = Folder.objects.create(owner=self.user, name='A')
+        b = Folder.objects.create(owner=self.user, name='B', parent=a)
+        c = Folder.objects.create(owner=self.user, name='C', parent=b)
+        a.parent = c
+        with self.assertRaises(ValidationError):
+            a.save()
+
+    def test_folder_parent_must_have_same_owner(self):
+        foreign = Folder.objects.create(owner=self.other, name='X')
+        with self.assertRaises(ValidationError):
+            Folder.objects.create(owner=self.user, name='A', parent=foreign)
+
+    def test_note_folder_must_have_same_owner(self):
+        foreign = Folder.objects.create(owner=self.other, name='X')
+        with self.assertRaises(ValidationError):
+            Note.objects.create(owner=self.user, folder=foreign)
+
+    def test_valid_nesting_and_root_items_still_save(self):
+        a = Folder.objects.create(owner=self.user, name='A')
+        Folder.objects.create(owner=self.user, name='B', parent=a)
+        Note.objects.create(owner=self.user, folder=a)
+        Note.objects.create(owner=self.user)
+        self.assertEqual(Folder.objects.count(), 2)
+        self.assertEqual(Note.objects.count(), 2)
+
+    def test_admin_form_rejects_cycle_and_cross_owner_links(self):
+        admin_user = User.objects.create_superuser('root', password='pw')
+        self.client.login(username='root', password='pw')
+        a = Folder.objects.create(owner=self.user, name='A')
+        url = reverse('admin:notes_folder_change', args=[a.pk])
+        response = self.client.post(
+            url, {'owner': self.user.pk, 'parent': a.pk, 'name': 'A'}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'errornote')
+        a.refresh_from_db()
+        self.assertIsNone(a.parent)
+
+        foreign = Folder.objects.create(owner=self.other, name='X')
+        response = self.client.post(
+            url, {'owner': self.user.pk, 'parent': foreign.pk, 'name': 'A'}
+        )
+        self.assertEqual(response.status_code, 200)
+        a.refresh_from_db()
+        self.assertIsNone(a.parent)
+
+    def test_folder_detail_does_not_hang_on_existing_cycle(self):
+        a = Folder.objects.create(owner=self.user, name='A')
+        b = Folder.objects.create(owner=self.user, name='B', parent=a)
+        Folder.objects.filter(pk=a.pk).update(parent=b)
+        response = self.client.get(reverse('api-folder', args=[a.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['folder_count'], 1)
+
+    def test_folder_counts_ignore_other_owners_items(self):
+        a = Folder.objects.create(owner=self.user, name='A')
+        foreign = Folder.objects.create(owner=self.other, name='X')
+        Folder.objects.filter(pk=foreign.pk).update(parent=a)
+        Note.objects.create(owner=self.other, title='Theirs')
+        Note.objects.filter(title='Theirs').update(folder=a)
+        data = self.client.get(reverse('api-folder', args=[a.pk])).json()
+        self.assertEqual(data['folder_count'], 0)
+        self.assertEqual(data['note_count'], 0)
