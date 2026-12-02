@@ -636,3 +636,64 @@ class ConflictUITests(UITestCase):
         self.assertEqual(note.body, 'elsewhere')
         self.assertEqual(self.page.input_value('#body'), 'mine')
         self.assertTrue(self.page.locator('#btn-save').is_enabled())
+
+
+class IconUITests(UITestCase):
+    TOOLBAR = [
+        ('#btn-save', 'Save'),
+        ('#btn-new-note', 'New note'),
+        ('#btn-new-folder', 'New folder'),
+        ('#btn-rename', 'Rename'),
+        ('#btn-delete', 'Delete'),
+    ]
+
+    def test_toolbar_buttons_are_icon_only_with_aria_labels(self):
+        self.open_app()
+        for selector, label in self.TOOLBAR:
+            with self.subTest(button=selector):
+                button = self.page.locator(selector)
+                self.assertGreaterEqual(button.locator('svg').count(), 1)
+                self.assertEqual(button.inner_text().strip(), '')
+                self.assertEqual(button.get_attribute('aria-label'), label)
+                self.assertTrue(button.get_attribute('title'))
+
+    def test_logout_button_keeps_text(self):
+        self.open_app()
+        self.assertEqual(self.page.locator('#logout-form button').inner_text().strip(), 'Log out')
+
+    def test_folder_row_has_chevron_and_folder_icon(self):
+        Folder.objects.create(owner=self.user, name='F')
+        self.open_app()
+        row = self.row('F')
+        self.assertEqual(row.locator('svg.icon-chevron').count(), 1)
+        self.assertEqual(row.locator('svg.icon-folder').count(), 1)
+
+    def test_folder_icon_and_chevron_change_when_expanded(self):
+        folder = Folder.objects.create(owner=self.user, name='F')
+        Note.objects.create(owner=self.user, title='Inside', folder=folder)
+        self.open_app()
+        row = self.row('F')
+        self.assertEqual(row.locator('.icon-folder').count(), 1)
+        self.assertEqual(row.locator('.icon-folder-open').count(), 0)
+        self.assertEqual(row.locator('.icon-chevron.expanded').count(), 0)
+        row.click()
+        self.page.wait_for_selector('#tree .row:has-text("Inside")')
+        row = self.row('F')
+        self.assertEqual(row.locator('.icon-folder-open').count(), 1)
+        self.assertEqual(row.locator('.icon-folder').count(), 0)
+        self.assertEqual(row.locator('.icon-chevron.expanded').count(), 1)
+
+    def test_note_row_has_note_icon(self):
+        Note.objects.create(owner=self.user, title='N')
+        self.open_app()
+        self.assertEqual(self.row('N').locator('svg.icon-note').count(), 1)
+
+    def test_row_text_has_no_emoji_or_arrows(self):
+        Folder.objects.create(owner=self.user, name='F')
+        Note.objects.create(owner=self.user, title='N')
+        self.open_app()
+        for name in ('F', 'N'):
+            with self.subTest(row=name):
+                text = self.row(name).inner_text()
+                self.assertFalse(any(c in text for c in '▸▾📁📄'), repr(text))
+                self.assertEqual(text.strip(), name)

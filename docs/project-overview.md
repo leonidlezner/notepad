@@ -40,6 +40,7 @@ Rules:
 - Accounts are created by an admin. There is no signup page, and password reset URLs from `django.contrib.auth.urls` are reachable.
 
 ## Frontend behavior (`app.js`)
+- **Icons:** inline Lucide SVGs (MIT), no icon library or CDN. Toolbar buttons Save, New note, New folder, Rename and Delete are icon-only, with `aria-label` and `title` tooltips; Log out keeps its text. Tree rows show a chevron (rotated when open), an open or closed folder icon (amber) and a note icon (blue-gray). Save is blue when enabled; Delete turns red on hover.
 - **Tree:** folders expand and collapse on click. A click selects. Labels use `textContent`.
 - **New note, New folder:** created in the selected folder, or in the selected note's folder, or at the root when nothing is selected. A new note is created on the server at once as "Untitled" and opened.
 - **Rename:** folders only (button or F2). A note's title changes only through Save. **Delete:** notes and folders. A folder delete confirms and states the number of notes and subfolders.
