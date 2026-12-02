@@ -1,7 +1,39 @@
-<!doctype html>
+{% load static %}<!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Notebook</title></head>
-<body>
-  <p>Notebook UI coming in the next step.</p>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Notebook</title>
+  <link rel="stylesheet" href="{% static 'notes/style.css' %}">
+</head>
+<body data-user-id="{{ request.user.pk }}">
+  <header id="toolbar">
+    <button id="btn-save" title="Save (Ctrl/Cmd+S)" disabled>Save</button>
+    <button id="btn-new-note" title="New note">New note</button>
+    <button id="btn-new-folder" title="New folder">New folder</button>
+    <button id="btn-rename" title="Rename selected folder (F2)" disabled>Rename</button>
+    <button id="btn-delete" title="Delete selected item" disabled>Delete</button>
+    <span id="status"></span>
+    <span class="spacer"></span>
+    <span id="username">{{ request.user.get_username }}</span>
+    <form id="logout-form" method="post" action="{% url 'logout' %}">
+      {% csrf_token %}
+      <button type="submit">Log out</button>
+    </form>
+  </header>
+  <main>
+    <nav id="tree" aria-label="Notes"></nav>
+    <section id="editor" hidden>
+      <input id="title" type="text" placeholder="Title" aria-label="Title" autocomplete="off">
+      <div id="panes">
+        <textarea id="body" aria-label="Body" spellcheck="false"></textarea>
+        <div id="preview"></div>
+      </div>
+    </section>
+    <section id="empty">Select a note or create a new one.</section>
+  </main>
+  <script src="{% static 'notes/vendor/marked.min.js' %}"></script>
+  <script src="{% static 'notes/vendor/purify.min.js' %}"></script>
+  <script src="{% static 'notes/app.js' %}"></script>
 </body>
 </html>

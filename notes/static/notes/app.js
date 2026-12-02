@@ -1,0 +1,460 @@
+(() => {
+  'use strict';
+
+  const userId = document.body.dataset.userId;
+  const csrfToken = document.querySelector('#logout-form [name=csrfmiddlewaretoken]').value;
+  const draftPrefix = `notebook:${userId}:draft:`;
+
+  const $ = (id) => document.getElementById(id);
+  const el = {
+    save: $('btn-save'), newNote: $('btn-new-note'), newFolder: $('btn-new-folder'),
+    rename: $('btn-rename'), del: $('btn-delete'), status: $('status'),
+    tree: $('tree'), editor: $('editor'), empty: $('empty'),
+    title: $('title'), body: $('body'), preview: $('preview'),
+    logout: $('logout-form'),
+  };
+
+  const state = {
+    folders: [],
+    notes: [],
+    expanded: new Set(),
+    selected: null, // { type: 'folder' | 'note', id }
+    current: null, // { id, loadedAt, savedTitle, savedBody }
+  };
+
+  let autosaveTimer = null;
+  let statusTimer = null;
+  let lastDirty = false;
+  let loggingOut = false;
+
+  // ---------- API ----------
+
+  async function api(method, url, data) {
+    const options = { method, headers: { 'X-CSRFToken': csrfToken } };
+    if (data !== undefined) {
+      options.headers['Content-Type'] = 'application/json';
+      options.body = JSON.stringify(data);
+    }
+    const response = await fetch(url, options);
+    if (response.status === 401) {
+      window.location.href = '/accounts/login/';
+      throw new Error('not authenticated');
+    }
+    const json = response.status === 204 ? null : await response.json().catch(() => null);
+    return { status: response.status, ok: response.ok, data: json };
+  }
+
+  function setStatus(message, isError = false) {
+    clearTimeout(statusTimer);
+    el.status.textContent = message;
+    el.status.className = isError ? 'error' : '';
+    if (message) statusTimer = setTimeout(() => setStatus(''), 4000);
+  }
+
+  // ---------- Drafts (browser storage) ----------
+
+  function readDraft(noteId) {
+    try {
+      return JSON.parse(localStorage.getItem(draftPrefix + noteId));
+    } catch {
+      return null;
+    }
+  }
+
+  function writeDraft(noteId, draft) {
+    try {
+      localStorage.setItem(draftPrefix + noteId, JSON.stringify(draft));
+    } catch {
+      setStatus('Could not autosave to the browser', true);
+    }
+  }
+
+  function removeDraft(noteId) {
+    try {
+      localStorage.removeItem(draftPrefix + noteId);
+    } catch { /* ignore */ }
+  }
+
+  function draftIds() {
+    const ids = [];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key.startsWith(draftPrefix)) ids.push(key.slice(draftPrefix.length));
+      }
+    } catch { /* ignore */ }
+    return ids;
+  }
+
+  // ---------- Editor state ----------
+
+  function isDirty() {
+    const c = state.current;
+    return !!c && (el.title.value !== c.savedTitle || el.body.value !== c.savedBody);
+  }
+
+  function renderPreview() {
+    el.preview.innerHTML = DOMPurify.sanitize(marked.parse(el.body.value));
+  }
+
+  function flushDraft() {
+    clearTimeout(autosaveTimer);
+    autosaveTimer = null;
+    const c = state.current;
+    if (!c) return;
+    if (isDirty()) {
+      writeDraft(c.id, { title: el.title.value, body: el.body.value, base: c.loadedAt, savedAt: Date.now() });
+    } else {
+      removeDraft(c.id);
+    }
+  }
+
+  function refreshControls() {
+    const dirty = isDirty();
+    el.save.disabled = !dirty;
+    const sel = state.selected;
+    el.rename.disabled = !(sel && sel.type === 'folder');
+    el.del.disabled = !sel;
+    if (dirty !== lastDirty) {
+      lastDirty = dirty;
+      renderTree();
+    }
+  }
+
+  function onEdit() {
+    renderPreview();
+    refreshControls();
+    clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(flushDraft, 300);
+  }
+
+  function showEditor(visible) {
+    el.editor.hidden = !visible;
+    el.empty.hidden = visible;
+  }
+
+  function closeEditor() {
+    clearTimeout(autosaveTimer);
+    autosaveTimer = null;
+    state.current = null;
+    lastDirty = false;
+    showEditor(false);
+    refreshControls();
+  }
+
+  function loadIntoEditor(note, fields) {
+    state.current = { id: note.id, loadedAt: fields.loadedAt, savedTitle: note.title, savedBody: note.body };
+    el.title.value = fields.title;
+    el.body.value = fields.body;
+    lastDirty = isDirty();
+    showEditor(true);
+    renderPreview();
+  }
+
+  async function openNote(id) {
+    if (state.current && state.current.id === id) return;
+    flushDraft();
+    const result = await api('GET', `/api/notes/${id}/`);
+    if (!result.ok) {
+      setStatus('Could not open the note', true);
+      await loadTree();
+      return;
+    }
+    const note = result.data;
+    let fields = { title: note.title, body: note.body, loadedAt: note.updated_at };
+    const draft = readDraft(id);
+    if (draft) {
+      const differs = draft.title !== note.title || draft.body !== note.body;
+      const newer = draft.base === note.updated_at || draft.savedAt > Date.parse(note.updated_at);
+      if (differs && newer) {
+        const when = new Date(draft.savedAt).toLocaleString();
+        if (confirm(`A newer unsaved version of this note was found in this browser (edited ${when}).\n\nOK: restore it\nCancel: use the saved version`)) {
+          fields = { title: draft.title, body: draft.body, loadedAt: draft.base };
+        } else {
+          removeDraft(id);
+        }
+      } else {
+        removeDraft(id);
+      }
+    }
+    loadIntoEditor(note, fields);
+    refreshControls();
+    renderTree();
+  }
+
+  // ---------- Saving ----------
+
+  async function save(force = false) {
+    const c = state.current;
+    if (!c || (!force && !isDirty())) return;
+    flushDraft();
+    const sent = { title: el.title.value, body: el.body.value };
+    const result = await api('PUT', `/api/notes/${c.id}/`, { ...sent, updated_at: c.loadedAt, force });
+    if (state.current !== c) return;
+
+    if (result.status === 409) {
+      if (confirm('This note was changed on the server (another tab or device) after you opened it.\n\nOK: overwrite the server version with yours\nCancel: keep editing without saving')) {
+        await save(true);
+      } else {
+        setStatus('Not saved: the note changed on the server', true);
+      }
+      return;
+    }
+    if (!result.ok) {
+      setStatus('Save failed', true);
+      return;
+    }
+    const note = result.data;
+    c.loadedAt = note.updated_at;
+    c.savedTitle = note.title;
+    c.savedBody = note.body;
+    if (el.title.value === sent.title) el.title.value = note.title;
+    const entry = state.notes.find((n) => n.id === note.id);
+    if (entry) entry.title = note.title;
+    flushDraft();
+    setStatus('Saved');
+    refreshControls();
+    renderTree();
+  }
+
+  // ---------- Tree ----------
+
+  function ancestorsOf(folderId) {
+    const ids = [];
+    let folder = state.folders.find((f) => f.id === folderId);
+    while (folder && folder.parent) {
+      ids.push(folder.parent);
+      folder = state.folders.find((f) => f.id === folder.parent);
+    }
+    return ids;
+  }
+
+  function descendantFolderIds(folderId) {
+    const ids = [folderId];
+    for (let i = 0; i < ids.length; i++) {
+      state.folders.filter((f) => f.parent === ids[i]).forEach((f) => ids.push(f.id));
+    }
+    return ids;
+  }
+
+  function targetFolderId() {
+    const sel = state.selected;
+    if (!sel) return null;
+    if (sel.type === 'folder') return sel.id;
+    const note = state.notes.find((n) => n.id === sel.id);
+    return note ? note.folder : null;
+  }
+
+  function renderTree() {
+    el.tree.textContent = '';
+    if (!state.folders.length && !state.notes.length) {
+      const hint = document.createElement('div');
+      hint.className = 'empty-tree';
+      hint.textContent = 'No notes yet.';
+      el.tree.appendChild(hint);
+      return;
+    }
+    const dirtyIds = new Set(draftIds());
+    if (state.current && isDirty()) dirtyIds.add(state.current.id);
+
+    const list = document.createElement('ul');
+    const addLevel = (parentId, depth, container) => {
+      state.folders.filter((f) => f.parent === parentId).forEach((folder) => {
+        const open = state.expanded.has(folder.id);
+        container.appendChild(makeRow('folder', folder.id, `${open ? '▾' : '▸'} 📁 ${folder.name}`, depth, false));
+        if (open) addLevel(folder.id, depth + 1, container);
+      });
+      state.notes.filter((n) => n.folder === parentId).forEach((note) => {
+        container.appendChild(makeRow('note', note.id, `📄 ${note.title}`, depth, dirtyIds.has(note.id)));
+      });
+    };
+    addLevel(null, 0, list);
+    el.tree.appendChild(list);
+  }
+
+  function makeRow(type, id, text, depth, dirty) {
+    const li = document.createElement('li');
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.style.setProperty('--depth', depth);
+    if (state.selected && state.selected.type === type && state.selected.id === id) row.classList.add('selected');
+    const label = document.createElement('span');
+    label.className = 'label';
+    label.textContent = text;
+    row.appendChild(label);
+    if (dirty) {
+      const dot = document.createElement('span');
+      dot.className = 'dot';
+      dot.title = 'Unsaved changes';
+      dot.textContent = '•';
+      row.appendChild(dot);
+    }
+    row.addEventListener('click', () => onRowClick(type, id));
+    li.appendChild(row);
+    return li;
+  }
+
+  async function onRowClick(type, id) {
+    state.selected = { type, id };
+    if (type === 'folder') {
+      if (state.expanded.has(id)) state.expanded.delete(id);
+      else state.expanded.add(id);
+    }
+    refreshControls();
+    renderTree();
+    if (type === 'note') await openNote(id);
+  }
+
+  async function loadTree() {
+    const result = await api('GET', '/api/tree/');
+    if (!result.ok) {
+      setStatus('Could not load notes', true);
+      return;
+    }
+    state.folders = result.data.folders;
+    state.notes = result.data.notes;
+    renderTree();
+  }
+
+  // ---------- Actions ----------
+
+  async function createNote() {
+    const folderId = targetFolderId();
+    const result = await api('POST', '/api/notes/', { folder: folderId });
+    if (!result.ok) {
+      setStatus('Could not create the note', true);
+      return;
+    }
+    const note = result.data;
+    state.notes.push({ id: note.id, title: note.title, folder: note.folder });
+    if (folderId) [folderId, ...ancestorsOf(folderId)].forEach((id) => state.expanded.add(id));
+    state.selected = { type: 'note', id: note.id };
+    await openNote(note.id);
+    el.title.focus();
+    el.title.select();
+  }
+
+  async function createFolder() {
+    const name = (prompt('Folder name:') || '').trim();
+    if (!name) return;
+    const parent = targetFolderId();
+    const result = await api('POST', '/api/folders/', { name, parent });
+    if (!result.ok) {
+      setStatus('Could not create the folder', true);
+      return;
+    }
+    state.folders.push(result.data);
+    if (parent) [parent, ...ancestorsOf(parent)].forEach((id) => state.expanded.add(id));
+    state.expanded.add(result.data.id);
+    state.selected = { type: 'folder', id: result.data.id };
+    refreshControls();
+    renderTree();
+  }
+
+  async function renameSelected() {
+    const sel = state.selected;
+    if (!sel) return;
+    if (sel.type === 'note') {
+      el.title.focus();
+      el.title.select();
+      return;
+    }
+    const folder = state.folders.find((f) => f.id === sel.id);
+    const name = (prompt('Folder name:', folder.name) || '').trim();
+    if (!name || name === folder.name) return;
+    const result = await api('PATCH', `/api/folders/${folder.id}/`, { name });
+    if (!result.ok) {
+      setStatus('Could not rename the folder', true);
+      return;
+    }
+    folder.name = result.data.name;
+    renderTree();
+  }
+
+  async function deleteSelected() {
+    const sel = state.selected;
+    if (!sel) return;
+    if (sel.type === 'note') {
+      const note = state.notes.find((n) => n.id === sel.id);
+      if (!confirm(`Delete the note "${note.title}"?`)) return;
+      const result = await api('DELETE', `/api/notes/${sel.id}/`);
+      if (!result.ok) {
+        setStatus('Could not delete the note', true);
+        return;
+      }
+      removeNotesLocally([sel.id]);
+    } else {
+      const folder = state.folders.find((f) => f.id === sel.id);
+      const info = await api('GET', `/api/folders/${sel.id}/`);
+      if (!info.ok) {
+        setStatus('Could not delete the folder', true);
+        await loadTree();
+        return;
+      }
+      const { folder_count: subfolders, note_count: notes } = info.data;
+      if (!confirm(`Delete the folder "${folder.name}" and everything in it?\n\n${notes} note(s) and ${subfolders} subfolder(s) will be deleted permanently.`)) return;
+      const result = await api('DELETE', `/api/folders/${sel.id}/`);
+      if (!result.ok) {
+        setStatus('Could not delete the folder', true);
+        return;
+      }
+      const folderIds = new Set(descendantFolderIds(sel.id));
+      removeNotesLocally(state.notes.filter((n) => folderIds.has(n.folder)).map((n) => n.id));
+      state.folders = state.folders.filter((f) => !folderIds.has(f.id));
+    }
+    state.selected = null;
+    refreshControls();
+    renderTree();
+  }
+
+  function removeNotesLocally(ids) {
+    const idSet = new Set(ids);
+    if (state.current && idSet.has(state.current.id)) closeEditor();
+    ids.forEach(removeDraft);
+    state.notes = state.notes.filter((n) => !idSet.has(n.id));
+  }
+
+  // ---------- Events ----------
+
+  el.title.addEventListener('input', onEdit);
+  el.body.addEventListener('input', onEdit);
+  el.save.addEventListener('click', () => save());
+  el.newNote.addEventListener('click', createNote);
+  el.newFolder.addEventListener('click', createFolder);
+  el.rename.addEventListener('click', renameSelected);
+  el.del.addEventListener('click', deleteSelected);
+
+  document.addEventListener('keydown', (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+      event.preventDefault();
+      save();
+    } else if (event.key === 'F2') {
+      event.preventDefault();
+      renameSelected();
+    }
+  });
+
+  window.addEventListener('beforeunload', (event) => {
+    if (loggingOut) return;
+    flushDraft();
+    if (draftIds().length) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+  });
+
+  el.logout.addEventListener('submit', (event) => {
+    flushDraft();
+    const ids = draftIds();
+    if (ids.length && !confirm(`You have ${ids.length} unsaved draft(s) in this browser. They will be deleted when you log out.\n\nLog out anyway?`)) {
+      event.preventDefault();
+      return;
+    }
+    loggingOut = true;
+    clearTimeout(autosaveTimer);
+    ids.forEach(removeDraft);
+  });
+
+  refreshControls();
+  loadTree();
+})();

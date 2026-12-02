@@ -33,9 +33,14 @@ class AuthTests(TestCase):
         self.assertIn('/accounts/login/', response['Location'])
 
     def test_index_for_logged_in_user(self):
-        User.objects.create_user('alice', password='pw')
+        user = User.objects.create_user('alice', password='pw')
         self.client.login(username='alice', password='pw')
-        self.assertEqual(self.client.get(reverse('index')).status_code, 200)
+        response = self.client.get(reverse('index'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, f'data-user-id="{user.pk}"')
+        self.assertContains(response, 'notes/app.js')
+        self.assertContains(response, 'notes/vendor/purify.min.js')
+        self.assertContains(response, 'csrfmiddlewaretoken')
 
 
 class TreeTests(ApiTestCase):
