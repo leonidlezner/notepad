@@ -18,3 +18,6 @@
 ## Testing
 
 - Adopt test driven development
+- Test the functionality on API level and UI level
+- API tests are in `notes/tests.py`. UI tests are in `notes/test_ui.py` (Playwright and Chromium, run through Django's live server). Run `uv run playwright install chromium` once on a new machine.
+- Run everything with `uv run python manage.py test notes`. The UI tests take about 40s, so use `notes.tests` for quick API checks.

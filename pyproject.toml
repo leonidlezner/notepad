@@ -5,3 +5,8 @@ requires-python = ">=3.12"
 dependencies = [
     "django>=6.1.4",
 ]
+
+[dependency-groups]
+dev = [
+    "playwright>=1.65.3",
+]

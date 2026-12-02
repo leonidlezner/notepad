@@ -1,0 +1,454 @@
+import os
+
+from django.contrib.auth import get_user_model
+from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+from playwright.sync_api import sync_playwright
+
+from .models import Folder, Note
+
+os.environ.setdefault('DJANGO_ALLOW_ASYNC_UNSAFE', 'true')
+
+User = get_user_model()
+
+
+class UITestCase(StaticLiveServerTestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.playwright = sync_playwright().start()
+        cls.browser = cls.playwright.chromium.launch()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.playwright.stop()
+        super().tearDownClass()
+
+    def setUp(self):
+        self.user = User.objects.create_user('alice', password='pw')
+        self.context = self.browser.new_context()
+        self.page = self.context.new_page()
+        self.page.set_default_timeout(5000)
+        self.dialogs = []
+        self.dialog_accept = True
+        self.page.on('dialog', self.on_dialog)
+
+    def tearDown(self):
+        self.context.close()
+
+    def on_dialog(self, dialog):
+        self.dialogs.append((dialog.type, dialog.message))
+        if dialog.type == 'prompt':
+            dialog.accept(self.prompt_answer)
+        elif self.dialog_accept:
+            dialog.accept()
+        else:
+            dialog.dismiss()
+
+    prompt_answer = ''
+
+    def login(self, username='alice', password='pw'):
+        page = self.page
+        page.goto(self.live_server_url + '/accounts/login/')
+        page.fill('#id_username', username)
+        page.fill('#id_password', password)
+        page.click('button[type=submit]')
+
+    def open_app(self):
+        self.login()
+        self.page.wait_for_selector('#tree')
+
+    def row(self, text):
+        return self.page.locator('#tree .row', has_text=text)
+
+    def status(self):
+        return self.page.locator('#status').inner_text()
+
+    def draft_keys(self):
+        return self.page.evaluate(
+            "Object.keys(localStorage).filter(k => k.startsWith('notebook:'))"
+        )
+
+
+class AuthUITests(UITestCase):
+    def test_anonymous_user_is_sent_to_login(self):
+        self.page.goto(self.live_server_url + '/')
+        self.assertIn('/accounts/login/', self.page.url)
+
+    def test_login_shows_notebook(self):
+        self.open_app()
+        self.assertEqual(self.page.url, self.live_server_url + '/')
+        self.assertTrue(self.page.locator('#btn-save').is_visible())
+        self.assertEqual(self.page.locator('#username').inner_text(), 'alice')
+
+    def test_empty_notebook_shows_hint(self):
+        self.open_app()
+        self.assertTrue(self.page.locator('#empty').is_visible())
+        self.assertTrue(self.page.locator('#editor').is_hidden())
+        self.assertTrue(self.page.locator('#btn-save').is_disabled())
+
+    def test_tree_shows_only_own_notes(self):
+        Note.objects.create(owner=self.user, title='Mine')
+        bob = User.objects.create_user('bob', password='pw')
+        Note.objects.create(owner=bob, title='Bobs')
+        self.open_app()
+        self.assertEqual(self.row('Mine').count(), 1)
+        self.assertEqual(self.row('Bobs').count(), 0)
+
+
+class EditorUITests(UITestCase):
+    def test_new_note_is_created_on_server_and_opened(self):
+        self.open_app()
+        self.page.click('#btn-new-note')
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.assertEqual(self.page.input_value('#title'), 'Untitled')
+        self.assertEqual(Note.objects.count(), 1)
+        self.assertEqual(self.row('Untitled').count(), 1)
+
+    def test_open_note_from_tree(self):
+        Note.objects.create(owner=self.user, title='Hello', body='# Heading\n\ntext')
+        self.open_app()
+        self.row('Hello').click()
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.assertEqual(self.page.input_value('#title'), 'Hello')
+        self.assertEqual(self.page.input_value('#body'), '# Heading\n\ntext')
+        self.assertEqual(self.page.locator('#preview h1').inner_text(), 'Heading')
+
+    def test_live_preview_updates_while_typing(self):
+        Note.objects.create(owner=self.user, title='N')
+        self.open_app()
+        self.row('N').click()
+        self.page.fill('#body', '**bold** text')
+        self.assertEqual(self.page.locator('#preview strong').inner_text(), 'bold')
+
+    def test_preview_sanitizes_html(self):
+        Note.objects.create(owner=self.user, title='N')
+        self.open_app()
+        self.page.evaluate('window.xss = false')
+        self.row('N').click()
+        self.page.fill(
+            '#body',
+            '<img src=x onerror="window.xss=true"><script>window.xss=true</script>'
+            '<a href="javascript:window.xss=true">link</a>',
+        )
+        self.page.wait_for_timeout(300)
+        self.assertFalse(self.page.evaluate('window.xss'))
+        self.assertEqual(self.page.locator('#preview script').count(), 0)
+        self.assertEqual(self.page.locator('#preview [onerror]').count(), 0)
+        href = self.page.locator('#preview a').first.get_attribute('href')
+        self.assertFalse(href and href.startswith('javascript:'))
+
+    def test_tree_does_not_render_html_in_titles(self):
+        Note.objects.create(owner=self.user, title='<b>bold</b>')
+        self.open_app()
+        self.assertEqual(self.page.locator('#tree b').count(), 0)
+        self.assertEqual(self.row('<b>bold</b>').count(), 1)
+
+    def test_save_button_enabled_only_when_dirty_and_saves_title_and_body(self):
+        note = Note.objects.create(owner=self.user, title='Old', body='old')
+        self.open_app()
+        self.row('Old').click()
+        self.assertTrue(self.page.locator('#btn-save').is_disabled())
+        self.page.fill('#title', 'New title')
+        self.page.fill('#body', 'new body')
+        self.assertTrue(self.page.locator('#btn-save').is_enabled())
+        self.page.click('#btn-save')
+        self.page.wait_for_function("document.getElementById('btn-save').disabled")
+        note.refresh_from_db()
+        self.assertEqual((note.title, note.body), ('New title', 'new body'))
+        self.assertEqual(self.status(), 'Saved')
+        self.assertEqual(self.row('New title').count(), 1)
+        self.assertEqual(self.draft_keys(), [])
+
+    def test_ctrl_s_saves(self):
+        note = Note.objects.create(owner=self.user, title='T', body='')
+        self.open_app()
+        self.row('T').click()
+        self.page.fill('#body', 'via shortcut')
+        self.page.locator('#body').press('Control+s')
+        self.page.wait_for_function("document.getElementById('btn-save').disabled")
+        note.refresh_from_db()
+        self.assertEqual(note.body, 'via shortcut')
+
+    def test_blank_title_saved_as_untitled(self):
+        note = Note.objects.create(owner=self.user, title='T')
+        self.open_app()
+        self.row('T').click()
+        self.page.fill('#title', '   ')
+        self.page.click('#btn-save')
+        self.page.wait_for_function("document.getElementById('title').value === 'Untitled'")
+        note.refresh_from_db()
+        self.assertEqual(note.title, 'Untitled')
+
+
+class TreeUITests(UITestCase):
+    def test_new_folder_and_note_inside_selected_folder(self):
+        self.open_app()
+        self.prompt_answer = 'Projects'
+        self.page.click('#btn-new-folder')
+        self.row('Projects').wait_for()
+        folder = Folder.objects.get(name='Projects')
+        self.assertIsNone(folder.parent)
+
+        self.page.click('#btn-new-note')
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.assertEqual(Note.objects.get().folder, folder)
+
+    def test_new_note_with_note_selected_goes_to_its_folder(self):
+        folder = Folder.objects.create(owner=self.user, name='F')
+        Note.objects.create(owner=self.user, title='Existing', folder=folder)
+        self.open_app()
+        self.row('F').click()
+        self.row('Existing').click()
+        self.page.click('#btn-new-note')
+        self.page.wait_for_function('document.querySelectorAll("#tree .row").length === 3')
+        self.assertEqual(Note.objects.filter(folder=folder).count(), 2)
+
+    def test_new_note_without_selection_goes_to_root(self):
+        self.open_app()
+        self.page.click('#btn-new-note')
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.assertIsNone(Note.objects.get().folder)
+
+    def test_nested_folders_via_ui(self):
+        self.open_app()
+        self.prompt_answer = 'Outer'
+        self.page.click('#btn-new-folder')
+        self.row('Outer').wait_for()
+        self.prompt_answer = 'Inner'
+        self.page.click('#btn-new-folder')
+        self.row('Inner').wait_for()
+        self.assertEqual(Folder.objects.get(name='Inner').parent.name, 'Outer')
+
+    def test_folder_expand_and_collapse(self):
+        folder = Folder.objects.create(owner=self.user, name='F')
+        Note.objects.create(owner=self.user, title='Inside', folder=folder)
+        self.open_app()
+        self.assertEqual(self.row('Inside').count(), 0)
+        self.row('F').click()
+        self.assertEqual(self.row('Inside').count(), 1)
+        self.row('F').click()
+        self.assertEqual(self.row('Inside').count(), 0)
+
+    def test_rename_folder(self):
+        folder = Folder.objects.create(owner=self.user, name='Old')
+        self.open_app()
+        self.row('Old').click()
+        self.prompt_answer = 'Renamed'
+        self.page.click('#btn-rename')
+        self.row('Renamed').wait_for()
+        folder.refresh_from_db()
+        self.assertEqual(folder.name, 'Renamed')
+
+    def test_rename_disabled_for_note_selection_and_nothing_selected(self):
+        Note.objects.create(owner=self.user, title='N')
+        self.open_app()
+        self.assertTrue(self.page.locator('#btn-rename').is_disabled())
+        self.assertTrue(self.page.locator('#btn-delete').is_disabled())
+        self.row('N').click()
+        self.assertTrue(self.page.locator('#btn-rename').is_disabled())
+        self.assertTrue(self.page.locator('#btn-delete').is_enabled())
+
+    def test_delete_note_with_confirmation(self):
+        Note.objects.create(owner=self.user, title='Doomed')
+        self.open_app()
+        self.row('Doomed').click()
+        self.page.click('#btn-delete')
+        self.page.wait_for_selector('#editor[hidden]', state='attached')
+        self.assertEqual(Note.objects.count(), 0)
+        self.assertEqual(self.row('Doomed').count(), 0)
+        self.assertIn('Doomed', self.dialogs[-1][1])
+
+    def test_cancelled_delete_keeps_note(self):
+        Note.objects.create(owner=self.user, title='Safe')
+        self.open_app()
+        self.row('Safe').click()
+        self.dialog_accept = False
+        self.page.click('#btn-delete')
+        self.page.wait_for_timeout(300)
+        self.assertEqual(Note.objects.count(), 1)
+        self.assertEqual(self.row('Safe').count(), 1)
+
+    def test_delete_folder_cascades_and_confirmation_shows_counts(self):
+        outer = Folder.objects.create(owner=self.user, name='Outer')
+        inner = Folder.objects.create(owner=self.user, name='Inner', parent=outer)
+        Note.objects.create(owner=self.user, title='A', folder=outer)
+        Note.objects.create(owner=self.user, title='B', folder=inner)
+        Note.objects.create(owner=self.user, title='Keep')
+        self.open_app()
+        self.row('Outer').click()
+        self.page.click('#btn-delete')
+        self.page.wait_for_function('document.querySelectorAll("#tree .row").length === 1')
+        message = self.dialogs[-1][1]
+        self.assertIn('2 note(s)', message)
+        self.assertIn('1 subfolder(s)', message)
+        self.assertEqual(Folder.objects.count(), 0)
+        self.assertEqual(list(Note.objects.values_list('title', flat=True)), ['Keep'])
+
+    def test_deleting_folder_closes_open_note_inside(self):
+        folder = Folder.objects.create(owner=self.user, name='F')
+        Note.objects.create(owner=self.user, title='Inside', folder=folder)
+        self.open_app()
+        self.row('F').click()
+        self.row('Inside').click()
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.row('F').click()
+        self.page.click('#btn-delete')
+        self.page.wait_for_selector('#editor[hidden]', state='attached')
+        self.assertEqual(Note.objects.count(), 0)
+
+
+class DraftUITests(UITestCase):
+    def test_edits_are_autosaved_to_browser_not_server(self):
+        note = Note.objects.create(owner=self.user, title='T', body='server')
+        self.open_app()
+        self.row('T').click()
+        self.page.fill('#body', 'local edit')
+        self.page.wait_for_function('Object.keys(localStorage).some(k => k.startsWith("notebook:"))')
+        key = self.draft_keys()[0]
+        self.assertIn(f':{self.user.pk}:', key)
+        self.assertIn(str(note.id), key)
+        note.refresh_from_db()
+        self.assertEqual(note.body, 'server')
+
+    def test_dirty_dot_shown_in_tree(self):
+        Note.objects.create(owner=self.user, title='T')
+        self.open_app()
+        self.row('T').click()
+        self.assertEqual(self.page.locator('#tree .dot').count(), 0)
+        self.page.fill('#body', 'x')
+        self.page.wait_for_selector('#tree .dot')
+
+    def test_newer_draft_is_offered_and_can_be_restored(self):
+        Note.objects.create(owner=self.user, title='T', body='server')
+        self.open_app()
+        self.row('T').click()
+        self.page.fill('#body', 'unsaved work')
+        self.page.wait_for_function('Object.keys(localStorage).some(k => k.startsWith("notebook:"))')
+        self.page.reload()
+        self.page.wait_for_selector('#tree .row')
+        self.row('T').click()
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.assertEqual(self.dialogs[-1][0], 'confirm')
+        self.assertIn('newer unsaved version', self.dialogs[-1][1])
+        self.assertEqual(self.page.input_value('#body'), 'unsaved work')
+        self.assertTrue(self.page.locator('#btn-save').is_enabled())
+
+    def test_draft_can_be_declined(self):
+        Note.objects.create(owner=self.user, title='T', body='server')
+        self.open_app()
+        self.row('T').click()
+        self.page.fill('#body', 'unsaved work')
+        self.page.wait_for_function('Object.keys(localStorage).some(k => k.startsWith("notebook:"))')
+        self.page.reload()
+        self.page.wait_for_selector('#tree .row')
+        self.dialog_accept = False
+        self.row('T').click()
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.assertEqual(self.page.input_value('#body'), 'server')
+        self.assertEqual(self.draft_keys(), [])
+
+    def test_older_draft_is_not_offered(self):
+        note = Note.objects.create(owner=self.user, title='T', body='server')
+        self.open_app()
+        self.page.evaluate(
+            """([key]) => localStorage.setItem(key, JSON.stringify(
+                {title: 'T', body: 'stale', base: 'old', savedAt: 1000}))""",
+            [f'notebook:{self.user.pk}:draft:{note.id}'],
+        )
+        self.row('T').click()
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.assertEqual(self.dialogs, [])
+        self.assertEqual(self.page.input_value('#body'), 'server')
+        self.assertEqual(self.draft_keys(), [])
+
+    def test_switching_notes_keeps_draft_without_prompt(self):
+        Note.objects.create(owner=self.user, title='A', body='a')
+        Note.objects.create(owner=self.user, title='B', body='b')
+        self.open_app()
+        self.row('A').click()
+        self.page.fill('#body', 'changed')
+        self.row('B').click()
+        self.page.wait_for_function('document.getElementById("body").value === "b"')
+        self.assertEqual(self.dialogs, [])
+        self.assertEqual(len(self.draft_keys()), 1)
+
+    def test_logout_deletes_drafts_after_confirmation(self):
+        Note.objects.create(owner=self.user, title='T')
+        self.open_app()
+        self.row('T').click()
+        self.page.fill('#body', 'unsaved')
+        self.page.wait_for_function('Object.keys(localStorage).some(k => k.startsWith("notebook:"))')
+        self.page.click('#logout-form button')
+        self.page.wait_for_url('**/accounts/login/')
+        self.assertIn('unsaved draft', self.dialogs[-1][1])
+        self.assertEqual(self.draft_keys(), [])
+
+    def test_logout_can_be_cancelled_when_drafts_exist(self):
+        Note.objects.create(owner=self.user, title='T')
+        self.open_app()
+        self.row('T').click()
+        self.page.fill('#body', 'unsaved')
+        self.page.wait_for_function('Object.keys(localStorage).some(k => k.startsWith("notebook:"))')
+        self.dialog_accept = False
+        self.page.click('#logout-form button')
+        self.page.wait_for_timeout(300)
+        self.assertEqual(self.page.url, self.live_server_url + '/')
+        self.assertEqual(len(self.draft_keys()), 1)
+
+    def test_logout_without_drafts_has_no_prompt(self):
+        self.open_app()
+        self.page.click('#logout-form button')
+        self.page.wait_for_url('**/accounts/login/')
+        self.assertEqual(self.dialogs, [])
+
+    def test_drafts_of_other_users_are_not_used(self):
+        note = Note.objects.create(owner=self.user, title='T', body='server')
+        self.open_app()
+        self.page.evaluate(
+            """([key, savedAt]) => localStorage.setItem(key, JSON.stringify(
+                {title: 'T', body: 'foreign', base: 'x', savedAt}))""",
+            [f'notebook:{self.user.pk + 99}:draft:{note.id}', 9999999999999],
+        )
+        self.row('T').click()
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.assertEqual(self.dialogs, [])
+        self.assertEqual(self.page.input_value('#body'), 'server')
+
+
+class ConflictUITests(UITestCase):
+    def change_on_server(self, note):
+        note.refresh_from_db()
+        note.title = 'Changed elsewhere'
+        note.body = 'elsewhere'
+        note.save()
+
+    def test_conflict_warning_and_overwrite(self):
+        note = Note.objects.create(owner=self.user, title='T', body='orig')
+        self.open_app()
+        self.row('T').click()
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.change_on_server(note)
+        self.page.fill('#body', 'mine')
+        self.page.click('#btn-save')
+        self.page.wait_for_function("document.getElementById('btn-save').disabled")
+        self.assertIn('changed on the server', self.dialogs[-1][1])
+        note.refresh_from_db()
+        self.assertEqual(note.body, 'mine')
+
+    def test_conflict_cancel_keeps_server_version_and_local_edit(self):
+        note = Note.objects.create(owner=self.user, title='T', body='orig')
+        self.open_app()
+        self.row('T').click()
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.change_on_server(note)
+        self.page.fill('#body', 'mine')
+        self.dialog_accept = False
+        self.page.click('#btn-save')
+        self.page.wait_for_function(
+            "document.getElementById('status').textContent.startsWith('Not saved')"
+        )
+        note.refresh_from_db()
+        self.assertEqual(note.body, 'elsewhere')
+        self.assertEqual(self.page.input_value('#body'), 'mine')
+        self.assertTrue(self.page.locator('#btn-save').is_enabled())
