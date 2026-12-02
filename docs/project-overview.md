@@ -1,0 +1,68 @@
+# Notebook: current state
+
+A private, multi-user notebook built with Django. The UI looks like VS Code: a tree of folders and notes on the left, one editor on the right. This file describes what exists today. The original requirements are in `docs/mvp-requirements.md`. Bug and change briefs are in `docs/issues/`.
+
+Scope: local development only (`runserver`, SQLite). Production settings, HTTPS and deployment are not done.
+
+## Layout
+- `tryout1/`: Django project (`settings.py`, `urls.py`). `urls.py` mounts `admin/`, `accounts/` (Django's built-in auth URLs) and the `notes` app at `/`.
+- `notes/`: the only app.
+  - `models.py`: `Folder` and `Note`.
+  - `views.py`, `urls.py`: the page and the JSON API.
+  - `templates/notes/index.html`: the single page. `templates/registration/login.html`: login.
+  - `static/notes/app.js` (all frontend logic, vanilla JS in one IIFE), `style.css`, `vendor/marked.min.js` and `vendor/purify.min.js` (vendored, no CDN, no build step).
+  - `tests.py` (API tests), `test_ui.py` (Playwright UI tests).
+- `.opencode/agents/`: project agents `security` (read-only reviewer on Claude Opus) and `issue-manager` (interviews the user, writes briefs to `docs/issues/`).
+
+## Data model
+- `Folder`: UUID primary key, `owner`, optional `parent` (nested), `name` (max 255), `created_at`.
+- `Note`: UUID primary key, `owner`, optional `folder` (null means top level), `title` (max 255, default "Untitled"), `body`, `created_at`, `updated_at`.
+- Deleting a folder cascades to its subfolders and notes.
+- `save()` calls `clean()`: a folder's parent and a note's folder must have the same owner, and a folder can't be its own ancestor. Raw `QuerySet.update()` bypasses this.
+- Items sort by name or title, then creation time.
+
+## Pages and API
+All API endpoints return JSON. Without a session they return 401. Another user's item returns 404, the same as a missing one. Bodies are JSON and must carry the `X-CSRFToken` header.
+
+| Route | Methods | Purpose |
+|---|---|---|
+| `/` | GET | The notebook page. It redirects to login when logged out. |
+| `/accounts/login/`, `/accounts/logout/` | | Django auth. Logout is POST-only. |
+| `/api/tree/` | GET | All of the user's folders and notes, without bodies. |
+| `/api/folders/` | POST | Create `{name, parent?}`. |
+| `/api/folders/<uuid>/` | GET, PATCH, DELETE | Read with `folder_count` and `note_count` (for the delete confirmation), rename `{name}`, delete. |
+| `/api/notes/` | POST | Create an "Untitled" note `{folder?}`. |
+| `/api/notes/<uuid>/` | GET, PUT, DELETE | Read, save `{title, body, updated_at, force?}`, delete. |
+
+Rules:
+- **Conflict check:** `PUT` must send the `updated_at` it loaded. If it differs from the server's, the response is 409 with `current`. `force: true` skips the check (overwrite).
+- **Validation:** titles, names and bodies must be strings. Names and titles are trimmed and limited to 255 characters. A blank note title becomes "Untitled". A `parent` or `folder` that isn't a valid UUID string gives 400. Malformed or deeply nested JSON gives 400. Validation runs before the conflict check.
+- Accounts are created by an admin. There is no signup page, and password reset URLs from `django.contrib.auth.urls` are reachable.
+
+## Frontend behavior (`app.js`)
+- **Tree:** folders expand and collapse on click. A click selects. Labels use `textContent`.
+- **New note, New folder:** created in the selected folder, or in the selected note's folder, or at the root when nothing is selected. A new note is created on the server at once as "Untitled" and opened.
+- **Rename:** folders only (button or F2). A note's title changes only through Save. **Delete:** notes and folders. A folder delete confirms and states the number of notes and subfolders.
+- **No moving** of items, no tabs: one note is open at a time.
+- **Editor:** single-line title above a Markdown textarea, with a live preview rendered by `marked` and sanitized by DOMPurify.
+- **Save:** manual, with the button or Ctrl/Cmd+S. It writes title and body together. It is enabled only when the note differs from its saved text.
+- **Conflict (409):** a confirm dialog offers overwrite (`force`) or keep editing.
+- **Drafts:** edits autosave to `localStorage` after 300 ms under `notebook:<userId>:draft:<noteId>`, with `{title, body, base, savedAt}`.
+  - On opening a note, a draft that differs and is newer (same base version, or saved after the server's `updated_at`) triggers a restore prompt. Otherwise it is deleted.
+  - A dirty note shows a dot in the tree. When the text matches the saved version again, the draft and the dot are removed at once.
+  - Opening another note or creating a note while the open one is dirty asks for confirmation, then deletes the draft. Cancel keeps everything.
+  - Closing the tab warns if any draft exists. Logout warns if drafts exist and deletes them.
+  - When the tree loads, drafts of the user whose note no longer exists are deleted.
+
+## Tests
+- Run with `uv run python manage.py test notes`: 82 tests, about 80 s. `notes.tests` is the API suite and is quick.
+- UI tests drive headless Chromium through Django's live server. Run `uv run playwright install chromium` once.
+- Not covered: the native `beforeunload` tab-close warning, and the F2 shortcut.
+- Project rules (in `AGENTS.md`): test-driven development, a feature branch per feature, tests at API and UI level, the `tester` subagent writes and runs tests.
+
+## Known gaps
+- No Content Security Policy.
+- Drafts stay in `localStorage` as plaintext after a session expires or a logout in another tab.
+- The conflict dialog can't show the server version next to yours.
+- Settings are development defaults: the insecure secret key, `DEBUG=True`, empty `ALLOWED_HOSTS`, no HTTPS settings. Fix all of these before any deployment.
+- `db.sqlite3` is gitignored. Don't commit it.

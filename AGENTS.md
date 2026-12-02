@@ -22,3 +22,6 @@
 - API tests are in `notes/tests.py`. UI tests are in `notes/test_ui.py` (Playwright and Chromium, run through Django's live server). Run `uv run playwright install chromium` once on a new machine.
 - Run everything with `uv run python manage.py test notes`. The UI tests take about 40s, so use `notes.tests` for quick API checks.
 - Use the teser subagent for writing and running tests
+## Docs
+
+- Read `docs/project-overview.md` for the current state of the app: data model, API, frontend behavior, tests and known gaps. Original requirements: `docs/mvp-requirements.md`.
