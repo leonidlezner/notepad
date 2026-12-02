@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Source for notes/static/notes/vendor/codemirror.bundle.js. Build: npm ci && npm run build",
   "scripts": {
-    "build": "esbuild entry.js --bundle --minify --format=iife --legal-comments=none --outfile=../../notes/static/notes/vendor/codemirror.bundle.js"
+    "build": "esbuild entry.js --bundle --minify --format=iife --legal-comments=none --outfile=../../public/static/notes/vendor/codemirror.bundle.js"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",

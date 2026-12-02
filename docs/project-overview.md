@@ -1,35 +1,38 @@
 # Notebook: current state
 
-A private, multi-user notebook built with Django. The UI looks like VS Code: a tree of folders and notes on the left, one editor on the right. This file describes what exists today. The original requirements are in `docs/mvp-requirements.md`. Bug and change briefs are in `docs/issues/`, decisions in `docs/adr/`, terms in `GLOSSARY.md`.
+A private, multi-user notebook built with plain PHP 8.4 (no framework) and MySQL 8. The UI looks like VS Code: a tree of folders and notes on the left, one editor on the right. This file describes what exists today. The original requirements are in `docs/mvp-requirements.md`. Bug and change briefs are in `docs/issues/`, decisions in `docs/adr/`, terms in `GLOSSARY.md`.
 
-Scope: local development only (`runserver`, SQLite). Production settings, HTTPS and deployment are not done.
+Scope: local development only (`php -S`, MySQL in Docker). Production setup, HTTPS and deployment are not done.
 
 ## Layout
-- `tryout1/`: Django project (`settings.py`, `urls.py`). `urls.py` mounts `admin/`, `accounts/` (Django's built-in auth URLs) and the `notes` app at `/`.
-- `notes/`: the only app.
-  - `models.py`: `Folder` and `Note`.
-  - `views.py`, `urls.py`: the page and the JSON API.
-  - `templates/notes/index.html`: the single page. `templates/registration/login.html`: login.
-  - `tools/codemirror/`: source of the CodeMirror bundle. Rebuild with `cd tools/codemirror && npm ci && npm run build` (needs Node). The output `static/notes/vendor/codemirror.bundle.js` is committed.
-  - `static/notes/app.js` (all frontend logic, vanilla JS in one IIFE), `style.css`, `vendor/marked.min.js`, `vendor/purify.min.js` and `vendor/codemirror.bundle.js` (vendored, no CDN, no build step).
-  - `tests.py` (API tests), `test_ui.py` (Playwright UI tests).
-- `.opencode/agents/`: project agents `security` (read-only reviewer on Claude Opus) and `issue-manager` (interviews the user, writes briefs to `docs/issues/`).
+- `public/`: web root. `index.php` is the front controller, `router.php` is the router script for `php -S` (serves files under `static/` directly). `static/notes/` holds `app.js` (all frontend logic, vanilla JS in one IIFE), `style.css` and `vendor/` (`marked.min.js`, `purify.min.js`, `codemirror.bundle.js`; vendored, no CDN, no build step).
+- `src/` (namespace `Notebook\`): `App` (routes, security headers, `authenticate()`, CSRF check), `Router`, `Request`, `Response`, `Config` (`.env` plus environment), `Database` (PDO), `Migrator`, `Sessions`, `UserRepository`, `AuthController` (login, logout, rate limit), `ApiController` (JSON API), `Tree` (queries), `Uuid`, `View`.
+- `templates/`: `index.php` (the page) and `login.php`. Output is escaped with `View::e()`.
+- `migrations/*.sql`: the schema, applied in file order by `php bin/migrate.php` (`--test` for the test database).
+- `bin/`: `create-user.php`, `set-password.php`, `delete-user.php`, `migrate.php`.
+- `docker-compose.yml` + `docker/mysql-init/`: MySQL 8.4 on `127.0.0.1:3307` with databases `notebook` and `notebook_test`. Configuration is in `.env` (see `.env.example`).
+- `tools/codemirror/`: source of the CodeMirror bundle. Rebuild with `cd tools/codemirror && npm ci && npm run build` (needs Node). The output `public/static/notes/vendor/codemirror.bundle.js` is committed.
+- `tests/`: PHPUnit API tests. `tests_ui/`: Python Playwright UI tests (own uv project).
+- `.opencode/agents/`: project agents `security` (read-only reviewer on Claude Opus), `issue-manager` (interviews the user, writes briefs to `docs/issues/`) and `tester`.
 
 ## Data model
-- `Folder`: UUID primary key, `owner`, optional `parent` (nested), `name` (max 255), `created_at`.
-- `Note`: UUID primary key, `owner`, optional `folder` (null means top level), `title` (max 255, default "Untitled"), `body`, `created_at`, `updated_at`.
-- Deleting a folder cascades to its subfolders and notes.
-- `save()` calls `clean()`: a folder's parent and a note's folder must have the same owner, and a folder can't be its own ancestor. Raw `QuerySet.update()` bypasses this.
+Tables (InnoDB, utf8mb4): `users`, `folders`, `notes`, `sessions`, `login_attempts`, `schema_migrations`.
+- `folders`: UUID `id` (`CHAR(36)`, v4 made in PHP), `owner_id`, optional `parent_id` (nested), `name` (max 255), `created_at`.
+- `notes`: UUID `id`, `owner_id`, optional `folder_id` (null means top level), `title` (max 255, default "Untitled"), `body` (`LONGTEXT`), `created_at`, `updated_at` (`DATETIME(6)`, UTC).
+- Foreign keys cascade: deleting a user removes everything of theirs, deleting a folder removes its subfolders and notes.
+- Ownership, the cycle check and the depth cap are enforced in PHP (`ApiController`), not by the database.
 - Items sort by name or title, then creation time.
-- Folders can be nested at most 64 levels deep (`MAX_FOLDER_DEPTH`); a deeper create or move gives 400. `/api/move/` checks cycles and depth in memory and moves with two bulk `UPDATE`s, so its cost doesn't grow with depth.
+- Folders can be nested at most 64 levels deep (`Tree::MAX_DEPTH`); a deeper create or move gives 400. `/api/move/` checks cycles and depth in memory and moves with bulk `UPDATE`s, so its cost doesn't grow with depth.
+- `updated_at` is returned as ISO 8601 with microseconds and `+00:00`. The conflict check compares that exact string.
 
 ## Pages and API
-All API endpoints return JSON. Without a session they return 401. Another user's item returns 404, the same as a missing one. Bodies are JSON and must carry the `X-CSRFToken` header.
+All API endpoints return JSON, also for errors and 404s. Without a session they return 401 (checked before CSRF). Another user's item returns 404, the same as a missing one. A wrong method gives 405 with `Allow` after the login check. Unsafe requests (POST, PUT, PATCH, DELETE) must carry the session's token in the `X-CSRF-Token` header (forms use the `csrf_token` field), else 403.
 
 | Route | Methods | Purpose |
 |---|---|---|
-| `/` | GET | The notebook page. It redirects to login when logged out. |
-| `/accounts/login/`, `/accounts/logout/` | | Django auth. Logout is POST-only. |
+| `/` | GET | The notebook page. It redirects to `/accounts/login/?next=/` when logged out. |
+| `/accounts/login/` | GET, POST | Login form. POST needs `csrf_token`; `next` is only followed for same-site paths. |
+| `/accounts/logout/` | POST | Ends the session. |
 | `/api/tree/` | GET | All of the user's folders and notes, without bodies. |
 | `/api/folders/` | POST | Create `{name, parent?}`. |
 | `/api/folders/<uuid>/` | GET, PATCH, DELETE | Read with `folder_count` and `note_count` (for the delete confirmation), rename `{name}`, delete. |
@@ -39,9 +42,12 @@ All API endpoints return JSON. Without a session they return 401. Another user's
 | `/api/delete/` | POST | Delete `{items: [{type, id}]}` in one transaction. Returns `{deleted: {folders, notes}}`. |
 
 Rules:
-- **Conflict check:** `PUT` must send the `updated_at` it loaded. If it differs from the server's, the response is 409 with `current`. `force: true` skips the check (overwrite).
-- **Validation:** titles, names and bodies must be strings. Names and titles are trimmed and limited to 255 characters. A blank note title becomes "Untitled". A `parent` or `folder` that isn't a valid UUID string gives 400. Malformed or deeply nested JSON gives 400. Validation runs before the conflict check.
-- Accounts are created by an admin. There is no signup page, and password reset URLs from `django.contrib.auth.urls` are reachable.
+- **Conflict check:** `PUT` must send the `updated_at` it loaded. If it differs from the server's, the response is 409 with `current`. `force: true` skips the check (overwrite). A save always moves `updated_at` forward.
+- **Validation:** titles, names and bodies must be strings. Names and titles are trimmed and limited to 255 characters. A blank note title becomes "Untitled". A `parent`, `folder` or item id that isn't a valid UUID string gives 400. Bulk requests take 1 to 1000 items. Malformed or deeply nested JSON gives 400. Validation runs before the conflict check and before 404s.
+- **Sessions:** stored in the `sessions` table; the `session` cookie holds a random value (only its SHA-256 is stored), `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS. The id is regenerated at login, sessions expire after 14 days without use, and a password change deletes the user's sessions.
+- **Login rate limit:** 5 failed logins per username and IP in 15 minutes give 429 until the window passes. A success clears the count.
+- **Accounts:** created on the command line (`bin/create-user.php`). There is no signup page, web admin or password reset. Passwords use Argon2id (bcrypt as a fallback).
+- **Headers:** every response carries `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` and a Content Security Policy (`script-src 'self'`, inline styles allowed for CodeMirror).
 
 ## Frontend behavior (`app.js`)
 - **Icons:** inline Lucide SVGs (MIT), no icon library or CDN. Toolbar buttons Save, New note, New folder, Rename and Delete are icon-only, with `aria-label` and `title` tooltips; Log out keeps its text. Tree rows show a chevron (rotated when open), an open or closed folder icon (amber) and a note icon (blue-gray). Save is blue when enabled; Delete turns red on hover.
@@ -64,15 +70,16 @@ Rules:
   - When the tree loads, drafts of the user whose note no longer exists are deleted.
 
 ## Tests
-- Run with `uv run python manage.py test notes`: 194 tests, about 200 s. `notes.tests` is the API suite and is quick.
-- UI tests drive headless Chromium through Django's live server. Run `uv run playwright install chromium firefox` once; one double-click test also runs in Firefox.
+- API: PHPUnit in `tests/`, in-process against `notebook_test`: `vendor/bin/phpunit --no-coverage` (about 250 tests, about 2 min). Install with `composer install` after `docker compose up -d`.
+- UI: Python Playwright in `tests_ui/` (own uv project), headless Chromium against a `php -S` the tests start themselves: `uv run python -m unittest discover -s . -p "test_*.py"` from `tests_ui/` (112 tests, about 2 min). Run `uv run playwright install chromium firefox` once; one double-click test also runs in Firefox. They are to be rewritten in PHP later.
 - Not covered: the native `beforeunload` tab-close warning, and the F2 shortcut.
 - Project rules (in `AGENTS.md`): test-driven development, a feature branch per feature, tests at API and UI level, the `tester` subagent writes and runs tests.
 
 ## Known gaps
 - Moving items by touch or keyboard is not supported. Hovering a collapsed folder while dragging does not expand it.
-- No Content Security Policy.
+- The Content Security Policy allows inline styles (CodeMirror injects them). A nonce would tighten it.
 - Drafts stay in `localStorage` as plaintext after a session expires or a logout in another tab.
 - The conflict dialog can't show the server version next to yours.
-- Settings are development defaults: the insecure secret key, `DEBUG=True`, empty `ALLOWED_HOSTS`, no HTTPS settings. Fix all of these before any deployment.
-- `db.sqlite3` is gitignored. Don't commit it.
+- Development defaults: the MySQL credentials are `notebook/notebook`, there is no HTTPS or production web server setup, and `Secure` cookies only work behind HTTPS. Fix all of these before any deployment.
+- The old Django data (`db.sqlite3`) was not migrated. It is gitignored and unused.
+- Two simultaneous moves could in theory create a folder cycle on a database with weaker isolation. Locking the user's folder rows would prevent it.
