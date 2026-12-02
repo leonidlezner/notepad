@@ -1,85 +1,13 @@
-import os
-import sys
+"""Playwright UI tests for the PHP notebook app.
+
+Same behaviour as the original Django suite (notes/test_ui.py). The Django ORM is replaced
+by db.py and the Django live server by a `php -S` process (see base.py).
+"""
+
 import uuid
 
-from django.contrib.auth import get_user_model
-from django.contrib.staticfiles.testing import StaticLiveServerTestCase
-from playwright.sync_api import sync_playwright
-
-from .models import Folder, Note
-
-os.environ.setdefault('DJANGO_ALLOW_ASYNC_UNSAFE', 'true')
-
-# Cmd on macOS, Ctrl elsewhere (Playwright has no portable 'ControlOrMeta' for keyboard.down).
-MOD = 'Meta' if sys.platform == 'darwin' else 'Control'
-
-User = get_user_model()
-
-
-class UITestCase(StaticLiveServerTestCase):
-    browser_name = 'chromium'
-
-    @classmethod
-    def setUpClass(cls):
-        super().setUpClass()
-        cls.playwright = sync_playwright().start()
-        cls.browser = getattr(cls.playwright, cls.browser_name).launch()
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.browser.close()
-        cls.playwright.stop()
-        super().tearDownClass()
-
-    def setUp(self):
-        self.user = User.objects.create_user('alice', password='pw')
-        self.context = self.browser.new_context()
-        self.page = self.context.new_page()
-        self.page.set_default_timeout(5000)
-        self.dialogs = []
-        self.dialog_accept = True
-        self.page.on('dialog', self.on_dialog)
-
-    def tearDown(self):
-        self.context.close()
-
-    def on_dialog(self, dialog):
-        self.dialogs.append((dialog.type, dialog.message))
-        if dialog.type == 'prompt':
-            dialog.accept(self.prompt_answer)
-        elif self.dialog_accept or dialog.type == 'beforeunload':
-            dialog.accept()
-        else:
-            dialog.dismiss()
-
-    prompt_answer = ''
-
-    def login(self, username='alice', password='pw'):
-        page = self.page
-        page.goto(self.live_server_url + '/accounts/login/')
-        page.fill('#id_username', username)
-        page.fill('#id_password', password)
-        page.click('button[type=submit]')
-
-    def open_app(self):
-        self.login()
-        self.page.wait_for_selector('#tree')
-
-    def row(self, text):
-        return self.page.locator('#tree .row', has_text=text)
-
-    def body_text(self):
-        return self.page.evaluate(
-            "[...document.querySelectorAll('#body .cm-line')].map(l => l.textContent).join('\\n')"
-        )
-
-    def status(self):
-        return self.page.locator('#status').inner_text()
-
-    def draft_keys(self):
-        return self.page.evaluate(
-            "Object.keys(localStorage).filter(k => k.startsWith('notebook:'))"
-        )
+from base import MOD, UITestCase
+from db import Folder, Note, User
 
 
 class AuthUITests(UITestCase):

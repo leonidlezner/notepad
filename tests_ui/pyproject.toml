@@ -1,0 +1,9 @@
+[project]
+name = "tests-ui"
+version = "0.1.0"
+description = "Playwright UI tests for the PHP notebook app"
+requires-python = ">=3.12"
+dependencies = [
+    "playwright>=1.65.3",
+    "pymysql>=1.2.4",
+]
