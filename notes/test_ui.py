@@ -47,7 +47,7 @@ class UITestCase(StaticLiveServerTestCase):
         self.dialogs.append((dialog.type, dialog.message))
         if dialog.type == 'prompt':
             dialog.accept(self.prompt_answer)
-        elif self.dialog_accept:
+        elif self.dialog_accept or dialog.type == 'beforeunload':
             dialog.accept()
         else:
             dialog.dismiss()
@@ -617,10 +617,8 @@ class DraftUITests(UITestCase):
         self.row('T').click()
         self.page.fill('#body', 'unsaved work')
         self.page.wait_for_function('Object.keys(localStorage).some(k => k.startsWith("notebook:"))')
-        self.page.reload()
-        self.page.wait_for_selector('#tree .row')
         self.dialog_accept = False
-        self.row('T').click()
+        self.page.reload()
         self.page.wait_for_selector('#editor:not([hidden])')
         self.assertEqual(self.body_text(), 'server')
         self.assertEqual(self.draft_keys(), [])
@@ -1284,3 +1282,197 @@ class DragDropUITests(SelectionUITestCase):
         self.assertEqual(self.dialogs, [])
         note.refresh_from_db()
         self.assertEqual(note.body, 'unsaved')
+
+
+class RestoreViewUITests(SelectionUITestCase):
+    # View state (open note, selection, anchor, expanded folders) is kept per tab in
+    # sessionStorage under notebook:<userId>:ui and restored after reload.
+
+    def reload_tree(self):
+        self.page.reload()
+        self.page.wait_for_selector('#tree .row')
+
+    def ui_keys(self, user=None, page=None):
+        pk = (user or self.user).pk
+        return (page or self.page).evaluate(
+            "prefix => Object.keys(sessionStorage).filter(k => k.startsWith(prefix))",
+            f'notebook:{pk}:',
+        )
+
+    def pageerrors(self):
+        errors = []
+        self.page.on('pageerror', lambda exc: errors.append(str(exc)))
+        return errors
+
+    def test_01_expanded_chain_selection_and_open_note_survive_reload(self):
+        outer = Folder.objects.create(owner=self.user, name='Outer')
+        inner = Folder.objects.create(owner=self.user, name='Inner', parent=outer)
+        Note.objects.create(owner=self.user, title='Deep', body='deep text', folder=inner)
+        self.open_app()
+        self.row('Outer').locator('.icon-chevron').click()
+        self.row('Inner').wait_for()
+        self.row('Inner').locator('.icon-chevron').click()
+        self.row('Deep').click()
+        self.page.wait_for_selector('#editor:not([hidden])')
+
+        self.reload_tree()
+        self.row('Deep').wait_for()
+        self.assertTrue(self.row('Inner').is_visible())
+        self.assertTrue(self.is_selected('Deep'))
+        self.assertEqual(self.page.input_value('#title'), 'Deep')
+        self.assertEqual(self.body_text(), 'deep text')
+
+    def test_02_multi_selection_anchor_and_open_note_survive_reload(self):
+        for i in range(1, 6):
+            Note.objects.create(owner=self.user, title=f'N{i}', body=f'body {i}')
+        self.open_app()
+        self.row('N2').click()
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.shift_click('N3')
+        self.page.wait_for_timeout(100)
+        self.assertEqual(sorted(self.selected_names()), ['N2', 'N3'])
+
+        self.reload_tree()
+        self.row('N1').wait_for()
+        self.assertEqual(sorted(self.selected_names()), ['N2', 'N3'])
+        self.assertEqual(self.page.input_value('#title'), 'N2')
+        # Anchor must still be N2: shift-click N5 selects N2..N5, not N3..N5.
+        self.shift_click('N5')
+        self.assertEqual(sorted(self.selected_names()), ['N2', 'N3', 'N4', 'N5'])
+
+    def test_03_expanded_folders_restored_and_collapsed_stay_collapsed(self):
+        a = Folder.objects.create(owner=self.user, name='A')
+        b = Folder.objects.create(owner=self.user, name='B')
+        Note.objects.create(owner=self.user, title='a1', folder=a)
+        Note.objects.create(owner=self.user, title='b1', folder=b)
+        self.open_app()
+        self.row('A').locator('.icon-chevron').click()
+        self.row('a1').wait_for()
+        self.row('B').locator('.icon-chevron').click()
+        self.row('b1').wait_for()
+        self.row('B').locator('.icon-chevron').click()
+        self.page.wait_for_function('document.querySelectorAll("#tree .row").length === 3')
+
+        self.reload_tree()
+        self.row('a1').wait_for()
+        self.assertEqual(self.row('b1').count(), 0)
+        self.assertEqual(self.row('a1').count(), 1)
+
+    def test_04_unsaved_draft_prompt_appears_after_reload(self):
+        note = Note.objects.create(owner=self.user, title='T', body='server')
+        self.open_app()
+        self.row('T').click()
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.page.fill('#body', 'unsaved local')
+        self.page.wait_for_function('Object.keys(localStorage).some(k => k.includes(":draft:"))')
+        self.dialogs.clear()
+
+        self.reload_tree()
+        self.row('T').wait_for()
+        self.page.wait_for_function('document.getElementById("editor").hidden === false')
+        self.page.wait_for_timeout(300)
+        prompts = [m for t, m in self.dialogs if 'newer unsaved version' in m]
+        self.assertEqual(len(prompts), 1)
+        self.assertEqual(self.body_text(), 'unsaved local')
+        self.assertEqual(note.body, 'server')
+
+    def test_05_deleted_items_are_skipped_on_reload_without_errors(self):
+        a = Note.objects.create(owner=self.user, title='A', body='a')
+        Note.objects.create(owner=self.user, title='C', body='c')
+        folder = Folder.objects.create(owner=self.user, name='Gone')
+        self.open_app()
+        self.row('A').click()
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.ctrl_click('Gone')
+        self.ctrl_click('C')
+        self.page.wait_for_timeout(100)
+        errors = self.pageerrors()
+
+        a.delete()
+        folder.delete()
+        self.reload_tree()
+        self.row('C').wait_for()
+        self.page.wait_for_timeout(300)
+        self.assertEqual(errors, [])
+        self.assertEqual(self.row('A').count(), 0)
+        self.assertEqual(self.row('Gone').count(), 0)
+        self.assertTrue(self.page.locator('#editor').is_hidden())
+        self.assertEqual(self.selected_names(), ['C'])
+
+    def test_06_logout_clears_view_state_and_next_login_starts_empty(self):
+        folder = Folder.objects.create(owner=self.user, name='F')
+        Note.objects.create(owner=self.user, title='Inside', folder=folder)
+        self.open_app()
+        self.row('F').locator('.icon-chevron').click()
+        self.row('Inside').click()
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.page.wait_for_function(
+            f'Object.keys(sessionStorage).some(k => k.startsWith("notebook:{self.user.pk}:"))'
+        )
+
+        self.page.click('#logout-form button')
+        self.page.wait_for_url('**/accounts/login/')
+        self.assertEqual(self.ui_keys(), [])
+
+        self.login()
+        self.page.wait_for_selector('#tree')
+        self.page.wait_for_timeout(300)
+        self.assertEqual(self.row('F').count(), 1)
+        self.assertEqual(self.row('Inside').count(), 0)
+        self.assertTrue(self.page.locator('#editor').is_hidden())
+        self.assertEqual(self.selected_names(), [])
+
+    def test_06b_other_user_on_same_browser_sees_no_view_state(self):
+        bob = User.objects.create_user('bob', password='pw')
+        folder = Folder.objects.create(owner=self.user, name='AliceF')
+        Note.objects.create(owner=self.user, title='AliceNote', folder=folder)
+        self.open_app()
+        self.row('AliceF').locator('.icon-chevron').click()
+        self.row('AliceNote').click()
+        self.page.wait_for_selector('#editor:not([hidden])')
+
+        self.page.click('#logout-form button')
+        self.page.wait_for_url('**/accounts/login/')
+        self.login('bob', 'pw')
+        self.page.wait_for_selector('#tree')
+        self.page.wait_for_timeout(300)
+        self.assertEqual(self.row('AliceNote').count(), 0)
+        self.assertEqual(self.row('AliceF').count(), 0)
+        self.assertTrue(self.page.locator('#editor').is_hidden())
+        self.assertEqual(self.ui_keys(bob), [])
+
+    def test_07_corrupt_storage_value_loads_with_empty_state(self):
+        Note.objects.create(owner=self.user, title='N', body='n')
+        self.open_app()
+        self.page.evaluate(
+            "key => sessionStorage.setItem(key, '{not valid json')",
+            f'notebook:{self.user.pk}:ui',
+        )
+        errors = self.pageerrors()
+        self.reload_tree()
+        self.row('N').wait_for()
+        self.page.wait_for_timeout(300)
+        self.assertEqual(errors, [])
+        self.assertTrue(self.page.locator('#editor').is_hidden())
+        self.assertEqual(self.selected_names(), [])
+
+    def test_08_second_tab_does_not_inherit_view_state(self):
+        folder = Folder.objects.create(owner=self.user, name='F')
+        Note.objects.create(owner=self.user, title='Inside', folder=folder)
+        Note.objects.create(owner=self.user, title='Other')
+        self.open_app()
+        self.row('F').locator('.icon-chevron').click()
+        self.row('Inside').click()
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.ctrl_click('Other')
+        self.page.wait_for_timeout(100)
+
+        tab2 = self.context.new_page()
+        tab2.set_default_timeout(5000)
+        tab2.goto(self.live_server_url + '/')
+        tab2.wait_for_selector('#tree .row')
+        tab2.wait_for_timeout(300)
+        self.assertEqual(tab2.locator('#tree .row', has_text='Inside').count(), 0)
+        self.assertEqual(tab2.locator('#tree .row.selected').count(), 0)
+        self.assertTrue(tab2.locator('#editor').is_hidden())
+        tab2.close()

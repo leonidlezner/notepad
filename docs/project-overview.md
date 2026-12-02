@@ -54,6 +54,7 @@ Rules:
 - **Editor:** single-line title above a CodeMirror 6 editor (dark theme, Markdown with highlighted fenced code in 12 languages, line wrapping, undo, search). VS Code line shortcuts work: Alt+Up/Down moves lines, Shift+Alt+Up/Down copies them. A live preview is rendered by `marked` and sanitized by DOMPurify. `#body` is the editor's contenteditable element. `el.body.value` in `app.js` is a shim over the editor.
 - **Save:** manual, with the button or Ctrl/Cmd+S. It writes title and body together. It is enabled only when the note differs from its saved text.
 - **Conflict (409):** a confirm dialog offers overwrite (`force`) or keep editing.
+- **Reload:** the view is restored from `sessionStorage` (`notebook:<userId>:ui`): expanded folders, the selection with its anchor and the open note (reopened through the normal flow, so a draft prompt can appear). It is per tab, not shared between tabs, and deleted on logout. Missing items are skipped and corrupt data is ignored.
 - **Drafts:** edits autosave to `localStorage` after 300 ms under `notebook:<userId>:draft:<noteId>`, with `{title, body, base, savedAt}`.
   - On opening a note, a draft that differs and is newer (same base version, or saved after the server's `updated_at`) triggers a restore prompt. Otherwise it is deleted.
   - A dirty note shows a dot in the tree. When the text matches the saved version again, the draft and the dot are removed at once.
@@ -62,7 +63,7 @@ Rules:
   - When the tree loads, drafts of the user whose note no longer exists are deleted.
 
 ## Tests
-- Run with `uv run python manage.py test notes`: 177 tests, about 190 s. `notes.tests` is the API suite and is quick.
+- Run with `uv run python manage.py test notes`: 187 tests, about 200 s. `notes.tests` is the API suite and is quick.
 - UI tests drive headless Chromium through Django's live server. Run `uv run playwright install chromium firefox` once; one double-click test also runs in Firefox.
 - Not covered: the native `beforeunload` tab-close warning, and the F2 shortcut.
 - Project rules (in `AGENTS.md`): test-driven development, a feature branch per feature, tests at API and UI level, the `tester` subagent writes and runs tests.
