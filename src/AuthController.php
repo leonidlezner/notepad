@@ -1,0 +1,105 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Notebook;
+
+final class AuthController
+{
+    private const MAX_FAILURES = 5;
+    private const WINDOW_MINUTES = 15;
+
+    public function __construct(private App $app)
+    {
+    }
+
+    public function showLogin(Request $request): Response
+    {
+        // Reflected (escaped) here; it is validated when the form is posted.
+        $next = $request->query()['next'] ?? '';
+        return $this->loginPage($request, null, is_string($next) ? $next : '', 200);
+    }
+
+    public function login(Request $request): Response
+    {
+        $sessions = $this->app->sessions();
+        $session = $sessions->find($request->cookie(Sessions::COOKIE));
+        $form = $request->form();
+        if ($session === null || !hash_equals($session['csrf_token'], $form['csrf_token'] ?? '')) {
+            return $this->forbidden();
+        }
+        $username = trim($form['username'] ?? '');
+        $key = [mb_strtolower($username), (string) ($request->server()['REMOTE_ADDR'] ?? '')];
+        $next = $this->safeNext($form['next'] ?? '');
+
+        if ($this->failureCount($key) >= self::MAX_FAILURES) {
+            return $this->loginPage($request, 'Too many failed attempts. Please try again later.', $next, 429);
+        }
+        $user = $this->app->users()->verify($username, $form['password'] ?? '');
+        if ($user === null) {
+            $this->pdo()->prepare('INSERT INTO login_attempts (username, ip) VALUES (?, ?)')->execute($key);
+            return $this->loginPage($request, 'Please enter a correct username and password.', $next, 200);
+        }
+        $this->pdo()->prepare('DELETE FROM login_attempts WHERE username = ? AND ip = ?')->execute($key);
+        $sessions->destroy($request->cookie(Sessions::COOKIE));
+        [$cookie] = $sessions->create((int) $user['id']);
+        return (new Response(302, '', ['Location' => $next !== '' ? $next : '/']))
+            ->withHeader('Set-Cookie', Sessions::cookieHeader($cookie, $this->app->isSecure($request)));
+    }
+
+    public function logout(Request $request): Response
+    {
+        $session = $this->app->sessions()->find($request->cookie(Sessions::COOKIE));
+        if ($session === null || $this->app->checkCsrf($request, $session) !== null) {
+            return $this->forbidden();
+        }
+        $this->app->sessions()->destroy($request->cookie(Sessions::COOKIE));
+        return (new Response(302, '', ['Location' => '/accounts/login/']))
+            ->withHeader('Set-Cookie', Sessions::cookieHeader('', $this->app->isSecure($request), true));
+    }
+
+    private function loginPage(Request $request, ?string $error, string $next, int $status): Response
+    {
+        $sessions = $this->app->sessions();
+        $session = $sessions->find($request->cookie(Sessions::COOKIE));
+        $cookie = null;
+        if ($session === null) {
+            [$cookie, $session] = $sessions->create(null);
+        }
+        $html = View::render('login', ['csrf' => $session['csrf_token'], 'next' => $next, 'error' => $error]);
+        $response = new Response($status, $html, ['Content-Type' => 'text/html; charset=utf-8']);
+        return $cookie === null
+            ? $response
+            : $response->withHeader('Set-Cookie', Sessions::cookieHeader($cookie, $this->app->isSecure($request)));
+    }
+
+    /** @param array{0: string, 1: string} $key */
+    private function failureCount(array $key): int
+    {
+        $stmt = $this->pdo()->prepare(
+            'SELECT COUNT(*) FROM login_attempts WHERE username = ? AND ip = ? '
+            . 'AND attempted_at > NOW(6) - INTERVAL ' . self::WINDOW_MINUTES . ' MINUTE'
+        );
+        $stmt->execute($key);
+        return (int) $stmt->fetchColumn();
+    }
+
+    /** Only same-site relative paths are allowed as redirect targets. */
+    private function safeNext(mixed $next): string
+    {
+        if (!is_string($next) || !preg_match('#^/(?!/)[^\\\\\x00-\x1f]*$#', $next)) {
+            return '';
+        }
+        return $next;
+    }
+
+    private function forbidden(): Response
+    {
+        return new Response(403, 'CSRF verification failed', ['Content-Type' => 'text/plain; charset=utf-8']);
+    }
+
+    private function pdo(): \PDO
+    {
+        return $this->app->pdo();
+    }
+}

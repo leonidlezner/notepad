@@ -88,6 +88,18 @@ final class Request
         return $data;
     }
 
+    /** @return array<string, string> fields of an application/x-www-form-urlencoded body */
+    public function form(): array
+    {
+        parse_str($this->body, $fields);
+        return array_filter($fields, 'is_string');
+    }
+
+    public function cookie(string $name): ?string
+    {
+        return $this->cookies[$name] ?? null;
+    }
+
     /** @return array<string, mixed> */
     public function query(): array
     {
