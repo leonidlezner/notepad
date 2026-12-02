@@ -3,11 +3,13 @@ import uuid
 from functools import wraps
 
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponse, JsonResponse
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.views.decorators.http import require_http_methods
 
-from .models import Folder, Note
+from .models import MAX_FOLDER_DEPTH, Folder, Note
 
 
 def api_login_required(view):
@@ -67,6 +69,8 @@ def validated(view):
             return view(request, *args, **kwargs)
         except ValidationFailed as error:
             return bad_request(str(error))
+        except DjangoValidationError as error:
+            return bad_request('; '.join(error.messages))
 
     return wrapper
 
@@ -191,3 +195,117 @@ def note_detail(request, note_id):
         note.body = body
         note.save()
     return JsonResponse(note_json(note))
+
+
+MAX_BULK_ITEMS = 1000
+
+
+def parse_items(data):
+    items = data.get('items')
+    if not isinstance(items, list) or not items or len(items) > MAX_BULK_ITEMS:
+        raise ValidationFailed(f'items must be a list of 1 to {MAX_BULK_ITEMS} entries')
+    folder_ids = set()
+    note_ids = set()
+    for item in items:
+        if not isinstance(item, dict) or item.get('type') not in ('folder', 'note'):
+            raise ValidationFailed('each item needs a type of folder or note')
+        value = item.get('id')
+        try:
+            item_id = uuid.UUID(value) if isinstance(value, str) else None
+        except ValueError:
+            item_id = None
+        if item_id is None:
+            raise ValidationFailed('each item needs a valid id')
+        (folder_ids if item['type'] == 'folder' else note_ids).add(item_id)
+    return folder_ids, note_ids
+
+
+def resolve_selection(user, folder_ids, note_ids):
+    """Return the owned folders and notes, minus those inside another selected folder."""
+    owned = {folder.id: folder for folder in Folder.objects.filter(owner=user)}
+    notes = {note.id: note for note in Note.objects.filter(owner=user, id__in=note_ids)}
+    if not folder_ids <= owned.keys() or not note_ids <= notes.keys():
+        raise Http404
+
+    def inside_selected(folder_id):
+        seen = set()
+        while folder_id is not None and folder_id not in seen:
+            if folder_id in folder_ids:
+                return True
+            seen.add(folder_id)
+            folder_id = owned[folder_id].parent_id
+        return False
+
+    top_folders = [owned[i] for i in folder_ids if not inside_selected(owned[i].parent_id)]
+    top_notes = [n for n in notes.values() if not inside_selected(n.folder_id)]
+    return owned, top_folders, top_notes
+
+
+def check_folder_move(owned, selected_ids, folders, target_id):
+    """Raise ValidationFailed if the move would create a cycle or nest folders too deeply."""
+    target_depth = 0
+    seen = set()
+    current = target_id
+    while current is not None and current not in seen:
+        if current in selected_ids:
+            raise ValidationFailed('a folder cannot be moved into itself or its own subfolder')
+        seen.add(current)
+        target_depth += 1
+        current = owned[current].parent_id
+    if not folders:
+        return
+    children = {}
+    for folder in owned.values():
+        children.setdefault(folder.parent_id, []).append(folder.id)
+    for folder in folders:
+        height = 0
+        level = [folder.id]
+        visited = set()
+        while level:
+            height += 1
+            visited.update(level)
+            level = [c for i in level for c in children.get(i, []) if c not in visited]
+        if target_depth + height > MAX_FOLDER_DEPTH:
+            raise ValidationFailed(f'folders can be nested at most {MAX_FOLDER_DEPTH} levels deep')
+
+
+@api_login_required
+@require_http_methods(['POST'])
+@validated
+def bulk_move(request):
+    data = read_json(request)
+    if data is None:
+        return bad_request('invalid JSON')
+    folder_ids, note_ids = parse_items(data)
+    if 'target' not in data:
+        raise ValidationFailed('target is required')
+    target_id = clean_uuid(data, 'target')
+    with transaction.atomic():
+        owned, folders, notes = resolve_selection(request.user, folder_ids, note_ids)
+        if target_id is not None and target_id not in owned:
+            raise Http404
+        check_folder_move(owned, folder_ids, folders, target_id)
+        folders_to_move = [f.id for f in folders if f.parent_id != target_id]
+        notes_to_move = [n.id for n in notes if n.folder_id != target_id]
+        # Bulk updates skip Folder.save()/clean(): ownership and cycles are checked above, in memory.
+        Folder.objects.filter(owner=request.user, id__in=folders_to_move).update(parent_id=target_id)
+        Note.objects.filter(owner=request.user, id__in=notes_to_move).update(folder_id=target_id)
+        moved_folders, moved_notes = len(folders_to_move), len(notes_to_move)
+    return JsonResponse({'moved': {'folders': moved_folders, 'notes': moved_notes}})
+
+
+@api_login_required
+@require_http_methods(['POST'])
+@validated
+def bulk_delete(request):
+    data = read_json(request)
+    if data is None:
+        return bad_request('invalid JSON')
+    folder_ids, note_ids = parse_items(data)
+    with transaction.atomic():
+        _, folders, notes = resolve_selection(request.user, folder_ids, note_ids)
+        for note in notes:
+            note.delete()
+        for folder in folders:
+            folder.delete()
+    return JsonResponse({'deleted': {'folders': len(folders), 'notes': len(notes)}})

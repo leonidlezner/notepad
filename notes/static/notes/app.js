@@ -24,7 +24,10 @@
     folders: [],
     notes: [],
     expanded: new Set(),
-    selected: null, // { type: 'folder' | 'note', id }
+    selected: null, // the last-clicked item (anchor): { type: 'folder' | 'note', id }
+    selection: new Map(), // key `${type}:${id}` -> { type, id }
+    visible: [], // rows in render order, for Shift ranges
+    drag: null, // { items } while dragging
     current: null, // { id, loadedAt, savedTitle, savedBody }
   };
 
@@ -135,9 +138,9 @@
   function refreshControls() {
     const dirty = isDirty();
     el.save.disabled = !dirty;
-    const sel = state.selected;
-    el.rename.disabled = !(sel && sel.type === 'folder');
-    el.del.disabled = !sel;
+    const only = state.selection.size === 1 ? [...state.selection.values()][0] : null;
+    el.rename.disabled = !(only && only.type === 'folder');
+    el.del.disabled = state.selection.size === 0;
     if (dirty !== lastDirty) {
       lastDirty = dirty;
       renderTree();
@@ -261,6 +264,51 @@
     return ids;
   }
 
+  const keyOf = (type, id) => `${type}:${id}`;
+  const isSelected = (type, id) => state.selection.has(keyOf(type, id));
+
+  function selectOnly(type, id) {
+    state.selection = new Map([[keyOf(type, id), { type, id }]]);
+    state.selected = { type, id };
+  }
+
+  function clearSelection() {
+    state.selection = new Map();
+    state.selected = null;
+  }
+
+  function pruneSelection() {
+    const exists = (item) => (item.type === 'folder'
+      ? state.folders.some((f) => f.id === item.id)
+      : state.notes.some((n) => n.id === item.id));
+    for (const [key, item] of state.selection) {
+      if (!exists(item)) state.selection.delete(key);
+    }
+    if (state.selected && !isSelected(state.selected.type, state.selected.id)) {
+      state.selected = state.selection.size ? [...state.selection.values()].pop() : null;
+    }
+  }
+
+  function updateSelectionClasses() {
+    el.tree.querySelectorAll('.row').forEach((row) => {
+      row.classList.toggle('selected', isSelected(row.dataset.type, row.dataset.id));
+    });
+  }
+
+  // Selected items that are not inside another selected folder.
+  function topLevelItems() {
+    const folderIds = new Set([...state.selection.values()].filter((i) => i.type === 'folder').map((i) => i.id));
+    const insideSelected = (folderId) => [folderId, ...ancestorsOf(folderId)].some((id) => folderIds.has(id));
+    return [...state.selection.values()].filter((item) => {
+      if (item.type === 'folder') {
+        const folder = state.folders.find((f) => f.id === item.id);
+        return !(folder && folder.parent && insideSelected(folder.parent));
+      }
+      const note = state.notes.find((n) => n.id === item.id);
+      return !(note && note.folder && insideSelected(note.folder));
+    });
+  }
+
   function targetFolderId() {
     const sel = state.selected;
     if (!sel) return null;
@@ -271,6 +319,8 @@
 
   function renderTree() {
     el.tree.textContent = '';
+    state.visible = [];
+    pruneSelection();
     if (!state.folders.length && !state.notes.length) {
       const hint = document.createElement('div');
       hint.className = 'empty-tree';
@@ -327,7 +377,11 @@
     const row = document.createElement('div');
     row.className = 'row';
     row.style.setProperty('--depth', depth);
-    if (state.selected && state.selected.type === type && state.selected.id === id) row.classList.add('selected');
+    row.dataset.type = type;
+    row.dataset.id = id;
+    row.draggable = true;
+    state.visible.push({ type, id });
+    if (isSelected(type, id)) row.classList.add('selected');
     if (type === 'folder') {
       const chevron = makeIcon('chevron', open ? 'expanded' : '');
       chevron.addEventListener('click', (event) => {
@@ -351,13 +405,25 @@
       row.appendChild(dot);
     }
     row.addEventListener('click', (event) => {
-      // Selecting re-renders the tree, so the browser may not fire dblclick on the new row; use the click count instead.
-      if (type === 'folder' && event.detail === 2) {
+      const additive = event.ctrlKey || event.metaKey;
+      if (event.shiftKey) {
+        selectRange(type, id, additive);
+      } else if (additive) {
+        toggleSelection(type, id);
+      } else if (type === 'folder' && event.detail === 2) {
+        // Selecting re-renders the tree, so the browser may not fire dblclick on the new row; use the click count instead.
         toggleFolder(id);
-        return;
+      } else {
+        onRowClick(type, id);
       }
-      onRowClick(type, id);
     });
+    row.addEventListener('dragstart', (event) => onDragStart(event, type, id));
+    row.addEventListener('dragend', onDragEnd);
+    if (type === 'folder') {
+      row.addEventListener('dragover', (event) => onFolderDragOver(event, row, id));
+      row.addEventListener('dragleave', () => row.classList.remove('drop-target'));
+      row.addEventListener('drop', (event) => onDrop(event, id));
+    }
     li.appendChild(row);
     return li;
   }
@@ -368,10 +434,39 @@
     renderTree();
   }
 
+  function toggleSelection(type, id) {
+    const key = keyOf(type, id);
+    if (state.selection.has(key)) {
+      state.selection.delete(key);
+      state.selected = state.selection.size ? [...state.selection.values()].pop() : null;
+    } else {
+      state.selection.set(key, { type, id });
+      state.selected = { type, id };
+    }
+    refreshControls();
+    renderTree();
+  }
+
+  function selectRange(type, id, additive) {
+    const anchor = state.selected || { type, id };
+    let from = state.visible.findIndex((r) => r.type === anchor.type && r.id === anchor.id);
+    let to = state.visible.findIndex((r) => r.type === type && r.id === id);
+    if (from < 0) from = to;
+    if (to < 0) return;
+    const [start, end] = from <= to ? [from, to] : [to, from];
+    const next = additive ? new Map(state.selection) : new Map();
+    state.visible.slice(start, end + 1).forEach((r) => next.set(keyOf(r.type, r.id), { type: r.type, id: r.id }));
+    state.selection = next;
+    // The anchor stays where it was so the range can be adjusted.
+    state.selected = anchor.id === id && anchor.type === type ? { type, id } : anchor;
+    refreshControls();
+    renderTree();
+  }
+
   async function onRowClick(type, id) {
     const opensOtherNote = type === 'note' && !(state.current && state.current.id === id);
     if (opensOtherNote && !confirmDiscardChanges()) return;
-    state.selected = { type, id };
+    selectOnly(type, id);
     refreshControls();
     renderTree();
     if (type === 'note') await openNote(id);
@@ -403,7 +498,7 @@
     const note = result.data;
     state.notes.push({ id: note.id, title: note.title, folder: note.folder });
     if (folderId) [folderId, ...ancestorsOf(folderId)].forEach((id) => state.expanded.add(id));
-    state.selected = { type: 'note', id: note.id };
+    selectOnly('note', note.id);
     await openNote(note.id);
     el.title.focus();
     el.title.select();
@@ -421,14 +516,14 @@
     state.folders.push(result.data);
     if (parent) [parent, ...ancestorsOf(parent)].forEach((id) => state.expanded.add(id));
     state.expanded.add(result.data.id);
-    state.selected = { type: 'folder', id: result.data.id };
+    selectOnly('folder', result.data.id);
     refreshControls();
     renderTree();
   }
 
   async function renameSelected() {
     const sel = state.selected;
-    if (!sel) return;
+    if (!sel || state.selection.size !== 1) return;
     if (sel.type === 'note') {
       el.title.focus();
       el.title.select();
@@ -446,7 +541,37 @@
     renderTree();
   }
 
+  function pluralize(count, word) {
+    return `${count} ${word}${count === 1 ? '' : 's'}`;
+  }
+
+  async function deleteSelection() {
+    const items = topLevelItems();
+    const folderIds = new Set();
+    items.filter((i) => i.type === 'folder').forEach((i) => descendantFolderIds(i.id).forEach((id) => folderIds.add(id)));
+    const noteIds = new Set(items.filter((i) => i.type === 'note').map((i) => i.id));
+    state.notes.filter((n) => folderIds.has(n.folder)).forEach((n) => noteIds.add(n.id));
+    const hasDrafts = draftIds().some((id) => noteIds.has(id)) || (state.current && noteIds.has(state.current.id) && isDirty());
+    const warning = hasDrafts ? '\n\nSome of these notes have unsaved changes, which will be lost.' : '';
+    if (!confirm(`Delete ${pluralize(noteIds.size, 'note')} and ${pluralize(folderIds.size, 'folder')}? This includes everything inside the selected folders and cannot be undone.${warning}`)) return;
+    const result = await api('POST', '/api/delete/', { items: items.map(({ type, id }) => ({ type, id })) });
+    if (!result.ok) {
+      setStatus('Could not delete the selected items', true);
+      await loadTree();
+      return;
+    }
+    removeNotesLocally([...noteIds]);
+    state.folders = state.folders.filter((f) => !folderIds.has(f.id));
+    clearSelection();
+    refreshControls();
+    renderTree();
+  }
+
   async function deleteSelected() {
+    if (state.selection.size > 1) {
+      await deleteSelection();
+      return;
+    }
     const sel = state.selected;
     if (!sel) return;
     if (sel.type === 'note') {
@@ -477,10 +602,100 @@
       removeNotesLocally(state.notes.filter((n) => folderIds.has(n.folder)).map((n) => n.id));
       state.folders = state.folders.filter((f) => !folderIds.has(f.id));
     }
-    state.selected = null;
+    clearSelection();
     refreshControls();
     renderTree();
   }
+
+  // ---------- Drag and drop ----------
+
+  function onDragStart(event, type, id) {
+    if (!isSelected(type, id)) {
+      selectOnly(type, id);
+      updateSelectionClasses();
+      refreshControls();
+    } else {
+      state.selected = { type, id };
+    }
+    const items = topLevelItems();
+    state.drag = { items };
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', 'notebook-items');
+    if (state.selection.size > 1) {
+      const badge = document.createElement('div');
+      badge.className = 'drag-badge';
+      badge.textContent = `${state.selection.size} items`;
+      document.body.appendChild(badge);
+      event.dataTransfer.setDragImage(badge, 0, 0);
+      setTimeout(() => badge.remove(), 0);
+    }
+  }
+
+  function clearDropMarks() {
+    el.tree.classList.remove('drop-root');
+    el.tree.querySelectorAll('.drop-target').forEach((row) => row.classList.remove('drop-target'));
+  }
+
+  function onDragEnd() {
+    state.drag = null;
+    clearDropMarks();
+  }
+
+  function canDropInto(folderId) {
+    if (!state.drag) return false;
+    if (folderId === null) return true;
+    return !state.drag.items.some((item) => item.type === 'folder' && descendantFolderIds(item.id).includes(folderId));
+  }
+
+  function onFolderDragOver(event, row, folderId) {
+    if (!canDropInto(folderId)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = 'move';
+    el.tree.classList.remove('drop-root');
+    row.classList.add('drop-target');
+  }
+
+  async function onDrop(event, folderId) {
+    event.preventDefault();
+    event.stopPropagation();
+    const canDrop = canDropInto(folderId);
+    const items = state.drag ? state.drag.items : [];
+    onDragEnd();
+    if (!canDrop || !items.length) return;
+    const result = await api('POST', '/api/move/', { items: items.map(({ type, id }) => ({ type, id })), target: folderId });
+    if (!result.ok) {
+      setStatus('Could not move the selected items', true);
+      await loadTree();
+      return;
+    }
+    items.forEach((item) => {
+      if (item.type === 'folder') {
+        const folder = state.folders.find((f) => f.id === item.id);
+        if (folder) folder.parent = folderId;
+      } else {
+        const note = state.notes.find((n) => n.id === item.id);
+        if (note) note.folder = folderId;
+      }
+    });
+    if (folderId) [folderId, ...ancestorsOf(folderId)].forEach((id) => state.expanded.add(id));
+    refreshControls();
+    renderTree();
+  }
+
+  el.tree.addEventListener('dragover', (event) => {
+    if (event.target.closest('.row') || !canDropInto(null)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    el.tree.classList.add('drop-root');
+  });
+  el.tree.addEventListener('dragleave', (event) => {
+    if (event.target === el.tree) el.tree.classList.remove('drop-root');
+  });
+  el.tree.addEventListener('drop', (event) => {
+    if (event.target.closest('.row')) return;
+    onDrop(event, null);
+  });
 
   function removeNotesLocally(ids) {
     const idSet = new Set(ids);
@@ -502,6 +717,13 @@
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
       event.preventDefault();
       save();
+    } else if (event.key === 'Escape') {
+      const inField = event.target.closest && event.target.closest('#title, #editor-host');
+      if (!inField && state.selection.size) {
+        clearSelection();
+        refreshControls();
+        renderTree();
+      }
     } else if (event.key === 'F2') {
       event.preventDefault();
       renameSelected();
