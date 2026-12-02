@@ -30,6 +30,7 @@ final class App
         $this->router->add('POST', '/accounts/login/', $auth->login(...));
         $this->router->add('POST', '/accounts/logout/', $auth->logout(...));
         $this->router->add('GET', '/', $this->index(...));
+        (new ApiController($this))->register($this->router);
     }
 
     public function sessions(): Sessions

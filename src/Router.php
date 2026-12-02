@@ -29,7 +29,7 @@ final class Router
             if (!preg_match($regex, $request->path(), $matches)) {
                 continue;
             }
-            if ($method !== $request->method()) {
+            if ($method !== '*' && $method !== $request->method()) {
                 $allowed[] = $method;
                 continue;
             }
