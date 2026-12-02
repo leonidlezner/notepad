@@ -1,0 +1,108 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Notebook;
+
+final class Request
+{
+    /** @var array<string, string> */
+    private array $headers = [];
+
+    /**
+     * @param array<string, string> $headers
+     * @param array<string, mixed> $query
+     * @param array<string, string> $cookies
+     * @param array<string, mixed> $server
+     */
+    public function __construct(
+        private string $method,
+        private string $path,
+        array $headers = [],
+        private string $body = '',
+        private array $query = [],
+        private array $cookies = [],
+        private array $server = [],
+    ) {
+        foreach ($headers as $name => $value) {
+            $this->headers[strtolower($name)] = (string) $value;
+        }
+    }
+
+    public static function fromGlobals(): self
+    {
+        $headers = [];
+        foreach ($_SERVER as $key => $value) {
+            if (str_starts_with($key, 'HTTP_')) {
+                $headers[str_replace('_', '-', substr($key, 5))] = (string) $value;
+            } elseif (in_array($key, ['CONTENT_TYPE', 'CONTENT_LENGTH'], true)) {
+                $headers[str_replace('_', '-', $key)] = (string) $value;
+            }
+        }
+        $path = (string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
+        return new self(
+            strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')),
+            $path === '' ? '/' : $path,
+            $headers,
+            (string) file_get_contents('php://input'),
+            $_GET,
+            $_COOKIE,
+            $_SERVER,
+        );
+    }
+
+    public function method(): string
+    {
+        return $this->method;
+    }
+
+    public function path(): string
+    {
+        return $this->path;
+    }
+
+    public function header(string $name): ?string
+    {
+        return $this->headers[strtolower($name)] ?? null;
+    }
+
+    public function body(): string
+    {
+        return $this->body;
+    }
+
+    /** @return array<string, mixed>|null */
+    public function json(): ?array
+    {
+        if ($this->body === '') {
+            return null;
+        }
+        try {
+            $data = json_decode($this->body, true, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            return null;
+        }
+        if (!is_array($data) || ($data !== [] && array_is_list($data))) {
+            return null;
+        }
+        return $data;
+    }
+
+    /** @return array<string, mixed> */
+    public function query(): array
+    {
+        return $this->query;
+    }
+
+    /** @return array<string, string> */
+    public function cookies(): array
+    {
+        return $this->cookies;
+    }
+
+    /** @return array<string, mixed> */
+    public function server(): array
+    {
+        return $this->server;
+    }
+}
