@@ -140,6 +140,7 @@
 
   function onEdit() {
     renderPreview();
+    if (!isDirty()) flushDraft();
     refreshControls();
     clearTimeout(autosaveTimer);
     autosaveTimer = setTimeout(flushDraft, 300);
@@ -272,7 +273,10 @@
       return;
     }
     const dirtyIds = new Set(draftIds());
-    if (state.current && isDirty()) dirtyIds.add(state.current.id);
+    if (state.current) {
+      if (isDirty()) dirtyIds.add(state.current.id);
+      else dirtyIds.delete(state.current.id);
+    }
 
     const list = document.createElement('ul');
     const addLevel = (parentId, depth, container) => {

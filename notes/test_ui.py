@@ -320,6 +320,86 @@ class DraftUITests(UITestCase):
         self.page.fill('#body', 'x')
         self.page.wait_for_selector('#tree .dot')
 
+    def test_dot_clears_when_body_is_reverted_to_saved(self):
+        Note.objects.create(owner=self.user, title='T', body='')
+        self.open_app()
+        self.row('T').click()
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.page.fill('#body', 'typed then removed')
+        self.page.wait_for_selector('#tree .dot')
+        self.page.wait_for_function('Object.keys(localStorage).some(k => k.startsWith("notebook:"))')
+        self.assertTrue(self.page.locator('#btn-save').is_enabled())
+        self.page.fill('#body', '')
+        self.page.wait_for_function(
+            "!document.querySelector('#tree .dot')", timeout=1500
+        )
+        self.assertTrue(self.page.locator('#btn-save').is_disabled())
+        self.page.wait_for_function(
+            "Object.keys(localStorage).filter(k => k.startsWith('notebook:')).length === 0",
+            timeout=1500,
+        )
+        self.assertEqual(self.draft_keys(), [])
+
+    def test_dot_clears_when_title_is_reverted_to_saved(self):
+        Note.objects.create(owner=self.user, title='T', body='')
+        self.open_app()
+        self.row('T').click()
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.page.fill('#title', 'changed')
+        self.page.wait_for_selector('#tree .dot')
+        self.page.wait_for_function('Object.keys(localStorage).some(k => k.startsWith("notebook:"))')
+        self.assertTrue(self.page.locator('#btn-save').is_enabled())
+        self.page.fill('#title', 'T')
+        self.page.wait_for_function(
+            "!document.querySelector('#tree .dot')", timeout=1500
+        )
+        self.assertTrue(self.page.locator('#btn-save').is_disabled())
+        self.page.wait_for_function(
+            "Object.keys(localStorage).filter(k => k.startsWith('notebook:')).length === 0",
+            timeout=1500,
+        )
+        self.assertEqual(self.draft_keys(), [])
+
+    def test_reverted_note_causes_no_prompts(self):
+        Note.objects.create(owner=self.user, title='A', body='')
+        Note.objects.create(owner=self.user, title='B', body='b')
+        self.open_app()
+        self.row('A').click()
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.page.fill('#body', 'temporary')
+        self.page.wait_for_selector('#tree .dot')
+        self.page.wait_for_function('Object.keys(localStorage).some(k => k.startsWith("notebook:"))')
+        self.page.fill('#body', '')
+        self.page.wait_for_function("!document.querySelector('#tree .dot')", timeout=1500)
+        self.dialogs.clear()
+        self.row('B').click()
+        self.page.wait_for_function('document.getElementById("body").value === "b"')
+        self.assertEqual(self.dialogs, [])
+        self.page.click('#logout-form button')
+        self.page.wait_for_url('**/accounts/login/')
+        self.assertEqual(self.dialogs, [])
+
+    def test_different_text_after_revert_is_dirty_and_saves(self):
+        note = Note.objects.create(owner=self.user, title='T', body='')
+        self.open_app()
+        self.row('T').click()
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.page.fill('#body', 'first')
+        self.page.wait_for_selector('#tree .dot')
+        self.page.wait_for_function('Object.keys(localStorage).some(k => k.startsWith("notebook:"))')
+        self.page.fill('#body', '')
+        self.page.wait_for_function(
+            "Object.keys(localStorage).filter(k => k.startsWith('notebook:')).length === 0",
+            timeout=1500,
+        )
+        self.page.fill('#body', 'second')
+        self.page.wait_for_selector('#tree .dot')
+        self.assertTrue(self.page.locator('#btn-save').is_enabled())
+        self.page.click('#btn-save')
+        self.page.wait_for_function("document.getElementById('btn-save').disabled")
+        note.refresh_from_db()
+        self.assertEqual(note.body, 'second')
+
     def test_newer_draft_is_offered_and_can_be_restored(self):
         Note.objects.create(owner=self.user, title='T', body='server')
         self.open_app()
