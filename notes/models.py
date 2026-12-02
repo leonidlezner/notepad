@@ -5,6 +5,9 @@ from django.core.exceptions import ValidationError
 from django.db import models
 
 
+MAX_FOLDER_DEPTH = 64
+
+
 class Folder(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='folders')
@@ -27,6 +30,8 @@ class Folder(models.Model):
                 raise ValidationError({'parent': 'A folder cannot be placed inside itself.'})
             seen.add(ancestor.pk)
             ancestor = ancestor.parent
+        if len(seen) + 1 > MAX_FOLDER_DEPTH:
+            raise ValidationError({'parent': f'Folders can be nested at most {MAX_FOLDER_DEPTH} levels deep.'})
 
     def save(self, *args, **kwargs):
         self.clean()

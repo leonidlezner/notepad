@@ -1,4 +1,5 @@
 import os
+import sys
 import uuid
 
 from django.contrib.auth import get_user_model
@@ -8,6 +9,9 @@ from playwright.sync_api import sync_playwright
 from .models import Folder, Note
 
 os.environ.setdefault('DJANGO_ALLOW_ASYNC_UNSAFE', 'true')
+
+# Cmd on macOS, Ctrl elsewhere (Playwright has no portable 'ControlOrMeta' for keyboard.down).
+MOD = 'Meta' if sys.platform == 'darwin' else 'Control'
 
 User = get_user_model()
 
@@ -889,3 +893,394 @@ class IconUITests(UITestCase):
                 text = self.row(name).inner_text()
                 self.assertFalse(any(c in text for c in '▸▾📁📄'), repr(text))
                 self.assertEqual(text.strip(), name)
+
+
+class SelectionUITestCase(UITestCase):
+    def selected_names(self):
+        return self.page.evaluate(
+            "[...document.querySelectorAll('#tree .row.selected .label')].map(e => e.textContent)"
+        )
+
+    def is_selected(self, text):
+        return 'selected' in self.row(text).get_attribute('class').split()
+
+    def ctrl_click(self, text):
+        self.row(text).click(modifiers=[MOD])
+
+    def shift_click(self, text, ctrl=False):
+        modifiers = ['Shift', MOD] if ctrl else ['Shift']
+        self.row(text).click(modifiers=modifiers)
+
+
+class SelectionUITests(SelectionUITestCase):
+    def test_plain_click_selects_only_that_item(self):
+        Folder.objects.create(owner=self.user, name='Projects')
+        Folder.objects.create(owner=self.user, name='Archive')
+        self.open_app()
+        self.row('Projects').locator('.label').click()
+        self.ctrl_click('Archive')
+        self.row('Projects').locator('.label').click()
+        self.assertEqual(self.selected_names(), ['Projects'])
+
+    def test_ctrl_click_note_adds_to_selection_and_keeps_open_note(self):
+        Note.objects.create(owner=self.user, title='Alpha', body='a')
+        Note.objects.create(owner=self.user, title='Beta', body='b')
+        self.open_app()
+        self.row('Alpha').click()
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.ctrl_click('Beta')
+        self.assertEqual(sorted(self.selected_names()), ['Alpha', 'Beta'])
+        self.assertEqual(self.page.input_value('#title'), 'Alpha')
+        self.assertEqual(self.body_text(), 'a')
+
+    def test_ctrl_click_toggles_item_off(self):
+        Note.objects.create(owner=self.user, title='Alpha')
+        Note.objects.create(owner=self.user, title='Beta')
+        self.open_app()
+        self.ctrl_click('Alpha')
+        self.ctrl_click('Beta')
+        self.ctrl_click('Alpha')
+        self.assertEqual(self.selected_names(), ['Beta'])
+
+    def test_ctrl_click_folder_does_not_expand_it(self):
+        folder = Folder.objects.create(owner=self.user, name='Projects')
+        Note.objects.create(owner=self.user, title='Inside', folder=folder)
+        self.open_app()
+        self.ctrl_click('Projects')
+        self.page.wait_for_timeout(200)
+        self.assertTrue(self.is_selected('Projects'))
+        self.assertEqual(self.row('Inside').count(), 0)
+
+    def test_two_quick_ctrl_clicks_on_folder_are_two_toggles_not_double_click(self):
+        folder = Folder.objects.create(owner=self.user, name='Projects')
+        Note.objects.create(owner=self.user, title='Inside', folder=folder)
+        self.open_app()
+        box = self.row('Projects').locator('.label').bounding_box()
+        x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+        self.page.keyboard.down(MOD)
+        self.page.mouse.dblclick(x, y)
+        self.page.keyboard.up(MOD)
+        self.page.wait_for_timeout(300)
+        self.assertFalse(self.is_selected('Projects'))
+        self.assertEqual(self.row('Inside').count(), 0)
+
+    def test_shift_click_selects_visible_range_and_replaces_selection(self):
+        for i in range(1, 5):
+            Note.objects.create(owner=self.user, title=f'N{i}')
+        self.open_app()
+        self.row('N2').click()
+        self.shift_click('N3')
+        self.page.wait_for_timeout(100)
+        self.assertEqual(sorted(self.selected_names()), ['N2', 'N3'])
+        self.row('N1').click()
+        self.shift_click('N3')
+        self.assertEqual(sorted(self.selected_names()), ['N1', 'N2', 'N3'])
+        self.assertFalse(self.is_selected('N4'))
+
+    def test_ctrl_shift_click_adds_range_to_existing_selection(self):
+        for title in ('A1', 'A2', 'A3', 'B1'):
+            Note.objects.create(owner=self.user, title=title)
+        self.open_app()
+        self.row('B1').click()
+        self.ctrl_click('A1')
+        self.shift_click('A3', ctrl=True)
+        self.assertEqual(sorted(self.selected_names()), ['A1', 'A2', 'A3', 'B1'])
+
+    def test_escape_clears_selection(self):
+        Folder.objects.create(owner=self.user, name='Projects')
+        Folder.objects.create(owner=self.user, name='Archive')
+        self.open_app()
+        self.row('Projects').locator('.label').click()
+        self.ctrl_click('Archive')
+        self.page.keyboard.press('Escape')
+        self.page.wait_for_timeout(100)
+        self.assertEqual(self.selected_names(), [])
+
+    def test_escape_in_title_does_not_clear_selection(self):
+        Note.objects.create(owner=self.user, title='Alpha')
+        Folder.objects.create(owner=self.user, name='Projects')
+        self.open_app()
+        self.row('Alpha').click()
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.ctrl_click('Projects')
+        self.page.click('#title')
+        self.page.keyboard.press('Escape')
+        self.page.wait_for_timeout(100)
+        self.assertEqual(sorted(self.selected_names()), ['Alpha', 'Projects'])
+
+    def test_rename_enabled_only_for_exactly_one_folder(self):
+        Folder.objects.create(owner=self.user, name='Projects')
+        Folder.objects.create(owner=self.user, name='Archive')
+        Note.objects.create(owner=self.user, title='Alpha')
+        self.open_app()
+        self.row('Projects').locator('.label').click()
+        self.assertTrue(self.page.locator('#btn-rename').is_enabled())
+        self.ctrl_click('Archive')
+        self.assertTrue(self.page.locator('#btn-rename').is_disabled())
+        self.ctrl_click('Archive')
+        self.assertTrue(self.page.locator('#btn-rename').is_enabled())
+        self.ctrl_click('Alpha')
+        self.assertTrue(self.page.locator('#btn-rename').is_disabled())
+        self.assertTrue(self.page.locator('#btn-delete').is_enabled())
+
+    def test_new_note_goes_into_last_clicked_folder(self):
+        Folder.objects.create(owner=self.user, name='Projects')
+        Folder.objects.create(owner=self.user, name='Archive')
+        self.open_app()
+        self.row('Projects').locator('.label').click()
+        self.ctrl_click('Archive')
+        self.page.click('#btn-new-note')
+        self.page.wait_for_selector('#editor:not([hidden])')
+        note = Note.objects.get()
+        self.assertEqual(note.folder, Folder.objects.get(name='Archive'))
+
+    def test_new_note_goes_into_folder_of_last_clicked_note(self):
+        folder = Folder.objects.create(owner=self.user, name='Projects')
+        Note.objects.create(owner=self.user, title='Inside', folder=folder)
+        Note.objects.create(owner=self.user, title='Loose')
+        self.open_app()
+        self.row('Projects').locator('.icon-chevron').click()
+        self.row('Inside').wait_for()
+        self.ctrl_click('Loose')
+        self.ctrl_click('Inside')
+        self.page.click('#btn-new-note')
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.assertEqual(Note.objects.filter(title='Untitled').get().folder, folder)
+
+
+class BulkDeleteUITests(SelectionUITestCase):
+    def make_bulk_fixture(self):
+        for title in ('N1', 'N2', 'N3'):
+            Note.objects.create(owner=self.user, title=title)
+        projects = Folder.objects.create(owner=self.user, name='Projects')
+        Folder.objects.create(owner=self.user, name='Sub', parent=projects)
+        Note.objects.create(owner=self.user, title='Keep')
+
+    def test_bulk_delete_has_one_confirm_with_total_counts(self):
+        self.make_bulk_fixture()
+        self.open_app()
+        self.row('N1').click()
+        self.ctrl_click('N2')
+        self.ctrl_click('N3')
+        self.ctrl_click('Projects')
+        self.page.click('#btn-delete')
+        self.page.wait_for_function('document.querySelectorAll("#tree .row").length === 1')
+        confirms = [m for t, m in self.dialogs if t == 'confirm']
+        self.assertEqual(len(confirms), 1)
+        self.assertIn('3 note', confirms[0])
+        self.assertIn('2 folder', confirms[0])
+        self.assertEqual(sorted(Note.objects.values_list('title', flat=True)), ['Keep'])
+        self.assertEqual(Folder.objects.count(), 0)
+
+    def test_dismissed_bulk_delete_deletes_nothing(self):
+        self.make_bulk_fixture()
+        self.open_app()
+        self.row('N1').click()
+        self.ctrl_click('N2')
+        self.dialog_accept = False
+        self.page.click('#btn-delete')
+        self.page.wait_for_timeout(300)
+        self.assertEqual(Note.objects.count(), 4)
+        self.assertEqual(Folder.objects.count(), 2)
+        self.assertEqual(self.row('N1').count(), 1)
+
+    def test_bulk_delete_closes_open_dirty_note_and_removes_its_draft(self):
+        Note.objects.create(owner=self.user, title='N1', body='a')
+        Note.objects.create(owner=self.user, title='N2')
+        self.open_app()
+        self.row('N1').click()
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.page.fill('#body', 'unsaved')
+        self.page.wait_for_function('Object.keys(localStorage).some(k => k.startsWith("notebook:"))')
+        self.ctrl_click('N2')
+        self.page.click('#btn-delete')
+        self.page.wait_for_selector('#editor[hidden]', state='attached')
+        self.assertEqual(Note.objects.count(), 0)
+        self.assertEqual(self.draft_keys(), [])
+
+    def test_bulk_delete_closes_open_note_inside_deleted_folder(self):
+        folder = Folder.objects.create(owner=self.user, name='Projects')
+        Note.objects.create(owner=self.user, title='Inside', body='x', folder=folder)
+        Note.objects.create(owner=self.user, title='Loose')
+        self.open_app()
+        self.row('Projects').locator('.icon-chevron').click()
+        self.row('Inside').click()
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.page.fill('#body', 'unsaved')
+        self.page.wait_for_function('Object.keys(localStorage).some(k => k.startsWith("notebook:"))')
+        self.ctrl_click('Loose')
+        self.ctrl_click('Projects')
+        self.page.click('#btn-delete')
+        self.page.wait_for_selector('#editor[hidden]', state='attached')
+        self.assertEqual(Note.objects.count(), 0)
+        self.assertEqual(self.draft_keys(), [])
+
+
+class DragDropUITests(SelectionUITestCase):
+    def drop_on_tree_background(self):
+        tree = self.page.locator('#tree')
+        box = tree.bounding_box()
+        return tree, {'x': 10, 'y': box['height'] - 5}
+
+    def center(self, locator):
+        box = locator.bounding_box()
+        return box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+
+    def test_drag_note_onto_folder_moves_it_and_keeps_it_selected(self):
+        folder = Folder.objects.create(owner=self.user, name='Projects')
+        note = Note.objects.create(owner=self.user, title='Alpha')
+        self.open_app()
+        self.row('Alpha').drag_to(self.row('Projects'))
+        self.page.wait_for_function('document.querySelector(".icon-chevron.expanded") !== null')
+        note.refresh_from_db()
+        self.assertEqual(note.folder, folder)
+        self.row('Alpha').wait_for()
+        self.assertTrue(self.is_selected('Alpha'))
+
+    def test_drag_note_onto_empty_tree_space_moves_to_top_level(self):
+        folder = Folder.objects.create(owner=self.user, name='Projects')
+        note = Note.objects.create(owner=self.user, title='Alpha', folder=folder)
+        self.open_app()
+        self.row('Projects').locator('.icon-chevron').click()
+        self.row('Alpha').wait_for()
+        tree, position = self.drop_on_tree_background()
+        self.row('Alpha').drag_to(tree, target_position=position)
+        self.page.wait_for_function(
+            '[...document.querySelectorAll("#tree .row")].some('
+            'r => r.textContent.includes("Alpha") && r.style.getPropertyValue("--depth") === "0")'
+        )
+        note.refresh_from_db()
+        self.assertIsNone(note.folder)
+
+    def test_dragging_selected_item_moves_whole_selection(self):
+        folder = Folder.objects.create(owner=self.user, name='Projects')
+        a = Note.objects.create(owner=self.user, title='A1')
+        b = Note.objects.create(owner=self.user, title='B1')
+        self.open_app()
+        self.row('A1').click()
+        self.ctrl_click('B1')
+        self.row('A1').drag_to(self.row('Projects'))
+        self.page.wait_for_function('document.querySelector(".icon-chevron.expanded") !== null')
+        a.refresh_from_db()
+        b.refresh_from_db()
+        self.assertEqual((a.folder, b.folder), (folder, folder))
+        self.assertEqual(sorted(self.selected_names()), ['A1', 'B1'])
+
+    def test_dragging_unselected_item_moves_only_it(self):
+        folder = Folder.objects.create(owner=self.user, name='Projects')
+        a = Note.objects.create(owner=self.user, title='A1')
+        b = Note.objects.create(owner=self.user, title='B1')
+        c = Note.objects.create(owner=self.user, title='C1')
+        self.open_app()
+        self.row('A1').click()
+        self.ctrl_click('B1')
+        self.row('C1').drag_to(self.row('Projects'))
+        self.page.wait_for_function('document.querySelector(".icon-chevron.expanded") !== null')
+        a.refresh_from_db()
+        b.refresh_from_db()
+        c.refresh_from_db()
+        self.assertIsNone(a.folder)
+        self.assertIsNone(b.folder)
+        self.assertEqual(c.folder, folder)
+        self.assertEqual(self.selected_names(), ['C1'])
+
+    def test_drop_folder_into_itself_does_nothing(self):
+        folder = Folder.objects.create(owner=self.user, name='Projects')
+        self.open_app()
+        self.row('Projects').drag_to(self.row('Projects'))
+        self.page.wait_for_timeout(200)
+        folder.refresh_from_db()
+        self.assertIsNone(folder.parent)
+
+    def test_drop_folder_into_own_subfolder_does_nothing(self):
+        outer = Folder.objects.create(owner=self.user, name='Outer')
+        inner = Folder.objects.create(owner=self.user, name='Inner', parent=outer)
+        self.open_app()
+        self.row('Outer').locator('.icon-chevron').click()
+        self.row('Inner').wait_for()
+        self.row('Outer').drag_to(self.row('Inner'))
+        self.page.wait_for_timeout(200)
+        outer.refresh_from_db()
+        inner.refresh_from_db()
+        self.assertIsNone(outer.parent)
+        self.assertEqual(inner.parent, outer)
+
+    def test_drop_onto_current_parent_does_nothing(self):
+        folder = Folder.objects.create(owner=self.user, name='Projects')
+        note = Note.objects.create(owner=self.user, title='Alpha', folder=folder)
+        self.open_app()
+        self.row('Projects').locator('.icon-chevron').click()
+        self.row('Alpha').wait_for()
+        self.row('Alpha').drag_to(self.row('Projects'))
+        self.page.wait_for_timeout(200)
+        note.refresh_from_db()
+        self.assertEqual(note.folder, folder)
+
+    def test_hovering_valid_folder_shows_drop_target_class(self):
+        Folder.objects.create(owner=self.user, name='Projects')
+        Note.objects.create(owner=self.user, title='Alpha')
+        self.open_app()
+        x, y = self.center(self.row('Alpha'))
+        self.page.mouse.move(x, y)
+        self.page.mouse.down()
+        tx, ty = self.center(self.row('Projects'))
+        self.page.mouse.move(tx, ty, steps=10)
+        try:
+            self.page.wait_for_selector('#tree .row.drop-target', timeout=2000)
+            self.assertIn('drop-target', self.row('Projects').get_attribute('class').split())
+        finally:
+            self.page.mouse.up()
+
+    def test_hovering_invalid_folder_shows_no_drop_target_class(self):
+        outer = Folder.objects.create(owner=self.user, name='Outer')
+        Folder.objects.create(owner=self.user, name='Inner', parent=outer)
+        self.open_app()
+        self.row('Outer').locator('.icon-chevron').click()
+        self.row('Inner').wait_for()
+        x, y = self.center(self.row('Outer'))
+        self.page.mouse.move(x, y)
+        self.page.mouse.down()
+        tx, ty = self.center(self.row('Inner'))
+        self.page.mouse.move(tx, ty, steps=10)
+        self.page.wait_for_timeout(200)
+        try:
+            self.assertEqual(self.page.locator('#tree .row.drop-target').count(), 0)
+        finally:
+            self.page.mouse.up()
+
+    def test_open_dirty_note_stays_open_with_draft_after_move(self):
+        folder = Folder.objects.create(owner=self.user, name='Projects')
+        note = Note.objects.create(owner=self.user, title='Alpha', body='saved')
+        self.open_app()
+        self.row('Alpha').click()
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.page.fill('#body', 'unsaved')
+        self.page.wait_for_function('Object.keys(localStorage).some(k => k.startsWith("notebook:"))')
+        updated_before = Note.objects.get(pk=note.pk).updated_at
+        self.row('Alpha').drag_to(self.row('Projects'))
+        self.page.wait_for_function('document.querySelector(".icon-chevron.expanded") !== null')
+        self.row('Alpha').wait_for()
+        self.assertTrue(self.page.locator('#editor:not([hidden])').is_visible())
+        self.assertEqual(self.page.input_value('#title'), 'Alpha')
+        self.assertEqual(self.body_text(), 'unsaved')
+        self.assertEqual(self.row('Alpha').locator('.dot').count(), 1)
+        self.assertEqual(len(self.draft_keys()), 1)
+        note.refresh_from_db()
+        self.assertEqual(note.folder, folder)
+        self.assertEqual(note.updated_at, updated_before)
+
+    def test_save_after_move_does_not_conflict(self):
+        Folder.objects.create(owner=self.user, name='Projects')
+        note = Note.objects.create(owner=self.user, title='Alpha', body='saved')
+        self.open_app()
+        self.row('Alpha').click()
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.page.fill('#body', 'unsaved')
+        self.row('Alpha').drag_to(self.row('Projects'))
+        self.page.wait_for_function('document.querySelector(".icon-chevron.expanded") !== null')
+        self.row('Alpha').wait_for()
+        self.page.click('#btn-save')
+        self.page.wait_for_function("document.getElementById('btn-save').disabled")
+        self.assertEqual(self.dialogs, [])
+        note.refresh_from_db()
+        self.assertEqual(note.body, 'unsaved')
