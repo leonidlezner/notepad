@@ -39,6 +39,12 @@ abstract class ApiTestCase extends AppTestCase
         $this->loginAs('alice');
     }
 
+    protected function tearDown(): void
+    {
+        unset($this->app);
+        parent::tearDown();
+    }
+
     /** Logs a user in through the real login form and remembers the session cookie. */
     protected function loginAs(string $username): string
     {

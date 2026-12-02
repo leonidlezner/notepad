@@ -38,6 +38,15 @@ abstract class DatabaseTestCase extends TestCase
         $this->truncateAllTables();
     }
 
+    protected function tearDown(): void
+    {
+        // PHPUnit keeps finished test objects alive; release the connection so MySQL's connection limit isn't hit.
+        unset($this->pdo);
+        // App, router and controllers reference each other, so only the cycle collector frees the connection.
+        gc_collect_cycles();
+        parent::tearDown();
+    }
+
     protected static function migrationsDir(): string
     {
         return realpath(__DIR__ . '/../migrations');

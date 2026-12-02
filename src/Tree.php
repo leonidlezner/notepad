@@ -134,4 +134,62 @@ final class Tree
         }
         return [count($ids) - 1, $notes];
     }
+
+    /**
+     * The owner's notes among the given ids, as id => folder_id.
+     *
+     * @param list<string> $ids
+     * @return array<string, ?string>
+     */
+    public function notesById(int $ownerId, array $ids): array
+    {
+        $found = [];
+        foreach (array_chunk($ids, 500) as $chunk) {
+            $marks = implode(',', array_fill(0, count($chunk), '?'));
+            $stmt = $this->pdo->prepare("SELECT id, folder_id FROM notes WHERE owner_id = ? AND id IN ($marks)");
+            $stmt->execute([$ownerId, ...$chunk]);
+            foreach ($stmt->fetchAll() as $row) {
+                $found[$row['id']] = $row['folder_id'];
+            }
+        }
+        return $found;
+    }
+
+    /** @param list<string> $ids */
+    public function setFolderParent(int $ownerId, array $ids, ?string $parentId): void
+    {
+        foreach (array_chunk($ids, 500) as $chunk) {
+            $marks = implode(',', array_fill(0, count($chunk), '?'));
+            $this->pdo->prepare("UPDATE folders SET parent_id = ? WHERE owner_id = ? AND id IN ($marks)")
+                ->execute([$parentId, $ownerId, ...$chunk]);
+        }
+    }
+
+    /** Moves notes without touching updated_at: a move is not an edit. @param list<string> $ids */
+    public function setNoteFolder(int $ownerId, array $ids, ?string $folderId): void
+    {
+        foreach (array_chunk($ids, 500) as $chunk) {
+            $marks = implode(',', array_fill(0, count($chunk), '?'));
+            $this->pdo->prepare("UPDATE notes SET folder_id = ? WHERE owner_id = ? AND id IN ($marks)")
+                ->execute([$folderId, $ownerId, ...$chunk]);
+        }
+    }
+
+    /** @param list<string> $ids */
+    public function deleteNotes(int $ownerId, array $ids): void
+    {
+        foreach (array_chunk($ids, 500) as $chunk) {
+            $marks = implode(',', array_fill(0, count($chunk), '?'));
+            $this->pdo->prepare("DELETE FROM notes WHERE owner_id = ? AND id IN ($marks)")->execute([$ownerId, ...$chunk]);
+        }
+    }
+
+    /** Folders go with their subfolders and notes (foreign keys cascade). @param list<string> $ids */
+    public function deleteFolders(int $ownerId, array $ids): void
+    {
+        foreach (array_chunk($ids, 500) as $chunk) {
+            $marks = implode(',', array_fill(0, count($chunk), '?'));
+            $this->pdo->prepare("DELETE FROM folders WHERE owner_id = ? AND id IN ($marks)")->execute([$ownerId, ...$chunk]);
+        }
+    }
 }

@@ -53,6 +53,8 @@ final class ApiController
             'PATCH' => $this->renameFolder(...),
             'DELETE' => $this->deleteFolder(...),
         ]));
+        $router->add('*', '/api/move/', $this->route(['POST' => $this->move(...)]));
+        $router->add('*', '/api/delete/', $this->route(['POST' => $this->bulkDelete(...)]));
         $router->add('*', '/api/notes/', $this->route(['POST' => $this->createNote(...)]));
         $router->add('*', '/api/notes/{id}/', $this->route([
             'GET' => $this->showNote(...),
@@ -146,6 +148,176 @@ final class ApiController
         $note = $this->ownNote($owner, $params['id']);
         $this->tree->deleteNote($note['id']);
         return new Response(204);
+    }
+
+    // ---------- Bulk ----------
+
+    private const MAX_BULK_ITEMS = 1000;
+
+    private function move(Request $request, int $owner): Response
+    {
+        $data = $this->body($request);
+        [$folderIds, $noteIds] = $this->items($data);
+        if (!array_key_exists('target', $data)) {
+            throw new ValidationFailed('target is required');
+        }
+        $target = self::uuid($data, 'target');
+
+        $pdo = $this->app->pdo();
+        $pdo->beginTransaction();
+        try {
+            [$parents, $folders, $notes] = $this->resolve($owner, $folderIds, $noteIds);
+            if ($target !== null && !array_key_exists($target, $parents)) {
+                throw new NotFound();
+            }
+            $this->checkMove($parents, $folderIds, $folders, $target);
+            $folderMoves = array_values(array_filter($folders, fn (string $id): bool => $parents[$id] !== $target));
+            $noteMoves = array_keys(array_filter($notes, fn (?string $folder): bool => $folder !== $target));
+            $this->tree->setFolderParent($owner, $folderMoves, $target);
+            $this->tree->setNoteFolder($owner, $noteMoves, $target);
+            $pdo->commit();
+        } catch (\Throwable $error) {
+            $pdo->rollBack();
+            throw $error;
+        }
+        return Response::json(['moved' => ['folders' => count($folderMoves), 'notes' => count($noteMoves)]]);
+    }
+
+    private function bulkDelete(Request $request, int $owner): Response
+    {
+        [$folderIds, $noteIds] = $this->items($this->body($request));
+        $pdo = $this->app->pdo();
+        $pdo->beginTransaction();
+        try {
+            [, $folders, $notes] = $this->resolve($owner, $folderIds, $noteIds);
+            $this->tree->deleteNotes($owner, array_keys($notes));
+            $this->tree->deleteFolders($owner, $folders);
+            $pdo->commit();
+        } catch (\Throwable $error) {
+            $pdo->rollBack();
+            throw $error;
+        }
+        return Response::json(['deleted' => ['folders' => count($folders), 'notes' => count($notes)]]);
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     * @return array{0: list<string>, 1: list<string>} folder ids and note ids, without duplicates
+     */
+    private function items(array $data): array
+    {
+        $items = $data['items'] ?? null;
+        if (!is_array($items) || $items === [] || !array_is_list($items) || count($items) > self::MAX_BULK_ITEMS) {
+            throw new ValidationFailed('items must be a list of 1 to ' . self::MAX_BULK_ITEMS . ' entries');
+        }
+        $folders = [];
+        $notes = [];
+        foreach ($items as $item) {
+            if (!is_array($item) || !in_array($item['type'] ?? null, ['folder', 'note'], true)) {
+                throw new ValidationFailed('each item needs a type of folder or note');
+            }
+            if (!Uuid::isValid($item['id'] ?? null)) {
+                throw new ValidationFailed('each item needs a valid id');
+            }
+            $id = strtolower($item['id']);
+            if ($item['type'] === 'folder') {
+                $folders[$id] = true;
+            } else {
+                $notes[$id] = true;
+            }
+        }
+        return [array_keys($folders), array_keys($notes)];
+    }
+
+    /**
+     * Checks that everything exists and belongs to the owner, and drops items inside another selected folder.
+     *
+     * @param list<string> $folderIds
+     * @param list<string> $noteIds
+     * @return array{0: array<string, ?string>, 1: list<string>, 2: array<string, ?string>}
+     *         all the owner's folders (id => parent), top-level folder ids, top-level notes (id => folder)
+     */
+    private function resolve(int $owner, array $folderIds, array $noteIds): array
+    {
+        $parents = [];
+        foreach ($this->tree->folders($owner) as $folder) {
+            $parents[$folder['id']] = $folder['parent_id'];
+        }
+        $notes = $this->tree->notesById($owner, $noteIds);
+        foreach ($folderIds as $id) {
+            if (!array_key_exists($id, $parents)) {
+                throw new NotFound();
+            }
+        }
+        if (count($notes) !== count($noteIds)) {
+            throw new NotFound();
+        }
+        $selected = array_flip($folderIds);
+        $insideSelected = function (?string $folderId) use ($parents, $selected): bool {
+            $seen = [];
+            while ($folderId !== null && !isset($seen[$folderId])) {
+                if (isset($selected[$folderId])) {
+                    return true;
+                }
+                $seen[$folderId] = true;
+                $folderId = $parents[$folderId] ?? null;
+            }
+            return false;
+        };
+        $topFolders = array_values(array_filter($folderIds, fn (string $id): bool => !$insideSelected($parents[$id])));
+        $topNotes = array_filter($notes, fn (?string $folder): bool => !$insideSelected($folder));
+        return [$parents, $topFolders, $topNotes];
+    }
+
+    /**
+     * Refuses cycles and too-deep nesting, in memory so the cost does not grow with the tree.
+     *
+     * @param array<string, ?string> $parents
+     * @param list<string> $selectedIds
+     * @param list<string> $folders top-level selected folders
+     */
+    private function checkMove(array $parents, array $selectedIds, array $folders, ?string $target): void
+    {
+        $selected = array_flip($selectedIds);
+        $targetDepth = 0;
+        $seen = [];
+        for ($current = $target; $current !== null && !isset($seen[$current]); $current = $parents[$current] ?? null) {
+            if (isset($selected[$current])) {
+                throw new ValidationFailed('a folder cannot be moved into itself or its own subfolder');
+            }
+            $seen[$current] = true;
+            $targetDepth++;
+        }
+        if ($folders === []) {
+            return;
+        }
+        $children = [];
+        foreach ($parents as $id => $parent) {
+            $children[$parent ?? ''][] = $id;
+        }
+        foreach ($folders as $folder) {
+            $height = 0;
+            $level = [$folder];
+            $visited = [];
+            while ($level) {
+                $height++;
+                foreach ($level as $id) {
+                    $visited[$id] = true;
+                }
+                $next = [];
+                foreach ($level as $id) {
+                    foreach ($children[$id] ?? [] as $child) {
+                        if (!isset($visited[$child])) {
+                            $next[] = $child;
+                        }
+                    }
+                }
+                $level = $next;
+            }
+            if ($targetDepth + $height > Tree::MAX_DEPTH) {
+                throw new ValidationFailed('folders can be nested at most ' . Tree::MAX_DEPTH . ' levels deep');
+            }
+        }
     }
 
     // ---------- Helpers ----------
