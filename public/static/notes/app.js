@@ -2,7 +2,7 @@
   'use strict';
 
   const userId = document.body.dataset.userId;
-  const csrfToken = document.querySelector('#logout-form [name=csrfmiddlewaretoken]').value;
+  const csrfToken = document.querySelector('#logout-form [name=csrf_token]').value;
   const draftPrefix = `notebook:${userId}:draft:`;
   const viewKey = `notebook:${userId}:ui`;
 
@@ -40,7 +40,7 @@
   // ---------- API ----------
 
   async function api(method, url, data) {
-    const options = { method, headers: { 'X-CSRFToken': csrfToken } };
+    const options = { method, headers: { 'X-CSRF-Token': csrfToken } };
     if (data !== undefined) {
       options.headers['Content-Type'] = 'application/json';
       options.body = JSON.stringify(data);

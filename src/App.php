@@ -86,7 +86,13 @@ final class App
             $next = str_replace('%2F', '/', rawurlencode($request->path()));
             return new Response(302, '', ['Location' => '/accounts/login/?next=' . $next]);
         }
-        return new Response(200, '<!doctype html><title>Notebook</title>', ['Content-Type' => 'text/html; charset=utf-8']);
+        $user = $this->users->find((int) $session['user_id']);
+        $html = View::render('index', [
+            'userId' => (int) $session['user_id'],
+            'username' => (string) ($user['username'] ?? ''),
+            'csrf' => $session['csrf_token'],
+        ]);
+        return new Response(200, $html, ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'no-store']);
     }
 
     public function router(): Router
