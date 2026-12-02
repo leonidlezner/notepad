@@ -109,6 +109,18 @@
     }
   }
 
+  function confirmDiscardChanges() {
+    const c = state.current;
+    if (!c || !isDirty()) return true;
+    if (!confirm(`The note "${c.savedTitle}" has unsaved changes. They will be lost, including the autosaved copy in this browser.\n\nContinue without saving?`)) {
+      return false;
+    }
+    clearTimeout(autosaveTimer);
+    autosaveTimer = null;
+    removeDraft(c.id);
+    return true;
+  }
+
   function refreshControls() {
     const dirty = isDirty();
     el.save.disabled = !dirty;
@@ -153,9 +165,9 @@
 
   async function openNote(id) {
     if (state.current && state.current.id === id) return;
-    flushDraft();
     const result = await api('GET', `/api/notes/${id}/`);
     if (!result.ok) {
+      flushDraft();
       setStatus('Could not open the note', true);
       await loadTree();
       return;
@@ -295,6 +307,8 @@
   }
 
   async function onRowClick(type, id) {
+    const opensOtherNote = type === 'note' && !(state.current && state.current.id === id);
+    if (opensOtherNote && !confirmDiscardChanges()) return;
     state.selected = { type, id };
     if (type === 'folder') {
       if (state.expanded.has(id)) state.expanded.delete(id);
@@ -319,9 +333,11 @@
   // ---------- Actions ----------
 
   async function createNote() {
+    if (!confirmDiscardChanges()) return;
     const folderId = targetFolderId();
     const result = await api('POST', '/api/notes/', { folder: folderId });
     if (!result.ok) {
+      flushDraft();
       setStatus('Could not create the note', true);
       return;
     }

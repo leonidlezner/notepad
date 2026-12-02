@@ -29,7 +29,8 @@ A Django notebook app with a VS Code-style UI.
 - If the server copy changed since the note was loaded, the save is rejected and the user is warned.
 - Autosave goes to browser storage, with draft keys that include the user ID.
 - When a note is opened and a newer browser draft exists, ask the user whether to use it.
-- Dirty notes show a dot in the tree. Closing the tab shows a "leave page?" warning, and switching notes shows no prompt.
+- Dirty notes show a dot in the tree. Closing the tab shows a "leave page?" warning.
+- Opening another note or creating a new note while the current one has unsaved changes is treated like closing the tab. The user must confirm, and the autosaved browser copy is deleted. Cancelling keeps the current note, its changes and its draft.
 - Logout deletes that user's drafts, and warns first if unsaved drafts exist.
 
 ## Tech

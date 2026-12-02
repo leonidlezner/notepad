@@ -362,16 +362,77 @@ class DraftUITests(UITestCase):
         self.assertEqual(self.page.input_value('#body'), 'server')
         self.assertEqual(self.draft_keys(), [])
 
-    def test_switching_notes_keeps_draft_without_prompt(self):
+    def test_switching_from_dirty_note_asks_and_discards_draft_on_confirm(self):
+        a = Note.objects.create(owner=self.user, title='A', body='a')
+        Note.objects.create(owner=self.user, title='B', body='b')
+        self.open_app()
+        self.row('A').click()
+        self.page.fill('#body', 'changed')
+        self.page.wait_for_function('Object.keys(localStorage).some(k => k.startsWith("notebook:"))')
+        self.row('B').click()
+        self.page.wait_for_function('document.getElementById("body").value === "b"')
+        self.assertEqual(self.dialogs[-1][0], 'confirm')
+        self.assertIn('unsaved', self.dialogs[-1][1])
+        self.assertEqual(self.draft_keys(), [])
+        a.refresh_from_db()
+        self.assertEqual(a.body, 'a')
+        self.assertEqual(self.page.locator('#tree .dot').count(), 0)
+
+    def test_switching_from_dirty_note_can_be_cancelled(self):
         Note.objects.create(owner=self.user, title='A', body='a')
         Note.objects.create(owner=self.user, title='B', body='b')
         self.open_app()
         self.row('A').click()
         self.page.fill('#body', 'changed')
+        self.page.wait_for_function('Object.keys(localStorage).some(k => k.startsWith("notebook:"))')
+        self.dialog_accept = False
+        self.row('B').click()
+        self.page.wait_for_timeout(300)
+        self.assertEqual(len(self.dialogs), 1)
+        self.assertEqual(self.page.input_value('#body'), 'changed')
+        self.assertEqual(len(self.draft_keys()), 1)
+        self.assertIn('selected', self.row('A').get_attribute('class'))
+        self.assertNotIn('selected', self.row('B').get_attribute('class'))
+
+    def test_creating_note_from_dirty_note_asks_first(self):
+        Note.objects.create(owner=self.user, title='A', body='a')
+        self.open_app()
+        self.row('A').click()
+        self.page.fill('#body', 'changed')
+        self.page.wait_for_function('Object.keys(localStorage).some(k => k.startsWith("notebook:"))')
+        self.dialog_accept = False
+        self.page.click('#btn-new-note')
+        self.page.wait_for_timeout(300)
+        self.assertEqual(Note.objects.count(), 1)
+        self.assertEqual(self.page.input_value('#body'), 'changed')
+        self.assertEqual(len(self.draft_keys()), 1)
+
+        self.dialog_accept = True
+        self.page.click('#btn-new-note')
+        self.page.wait_for_function('document.getElementById("title").value === "Untitled"')
+        self.assertEqual(Note.objects.count(), 2)
+        self.assertEqual(self.draft_keys(), [])
+
+    def test_clean_note_switch_has_no_prompt(self):
+        Note.objects.create(owner=self.user, title='A', body='a')
+        Note.objects.create(owner=self.user, title='B', body='b')
+        self.open_app()
+        self.row('A').click()
         self.row('B').click()
         self.page.wait_for_function('document.getElementById("body").value === "b"')
+        self.page.click('#btn-new-note')
+        self.page.wait_for_function('document.getElementById("title").value === "Untitled"')
         self.assertEqual(self.dialogs, [])
-        self.assertEqual(len(self.draft_keys()), 1)
+
+    def test_clicking_the_open_dirty_note_does_not_prompt(self):
+        Note.objects.create(owner=self.user, title='A', body='a')
+        self.open_app()
+        self.row('A').click()
+        self.page.fill('#body', 'changed')
+        self.row('A').click()
+        self.page.wait_for_timeout(200)
+        self.assertEqual(self.dialogs, [])
+        self.assertEqual(self.page.input_value('#body'), 'changed')
 
     def test_logout_deletes_drafts_after_confirmation(self):
         Note.objects.create(owner=self.user, title='T')
