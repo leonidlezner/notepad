@@ -1,4 +1,5 @@
 import os
+import uuid
 
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
@@ -475,6 +476,48 @@ class DraftUITests(UITestCase):
         self.page.wait_for_selector('#editor:not([hidden])')
         self.assertEqual(self.dialogs, [])
         self.assertEqual(self.page.input_value('#body'), 'server')
+
+    def set_draft(self, key, savedAt=9999999999999):
+        self.page.evaluate(
+            """([key, savedAt]) => localStorage.setItem(key, JSON.stringify(
+                {title: 'T', body: 'draft', base: 'x', savedAt}))""",
+            [key, savedAt],
+        )
+
+    def test_orphan_draft_is_removed_on_load(self):
+        Note.objects.create(owner=self.user, title='T')
+        self.open_app()
+        orphan = f'notebook:{self.user.pk}:draft:{uuid.uuid4()}'
+        self.set_draft(orphan)
+        self.page.reload()
+        self.page.wait_for_selector('#tree .row')
+        self.page.wait_for_function(
+            'key => localStorage.getItem(key) === null', arg=orphan
+        )
+        self.assertNotIn(orphan, self.draft_keys())
+
+    def test_orphan_draft_does_not_trigger_logout_warning(self):
+        Note.objects.create(owner=self.user, title='T')
+        self.open_app()
+        self.set_draft(f'notebook:{self.user.pk}:draft:{uuid.uuid4()}')
+        self.page.reload()
+        self.page.wait_for_selector('#tree .row')
+        self.dialogs.clear()  # ignore beforeunload fired by the reload itself
+        self.page.click('#logout-form button')
+        self.page.wait_for_url('**/accounts/login/')
+        self.assertEqual(self.dialogs, [])
+
+    def test_valid_and_foreign_drafts_survive_cleanup(self):
+        note = Note.objects.create(owner=self.user, title='T', body='server')
+        self.open_app()
+        valid = f'notebook:{self.user.pk}:draft:{note.id}'
+        foreign = f'notebook:{self.user.pk + 99}:draft:{note.id}'
+        self.set_draft(valid)
+        self.set_draft(foreign)
+        self.page.reload()
+        self.page.wait_for_selector('#tree .row')
+        self.assertIn(valid, self.draft_keys())
+        self.assertIn(foreign, self.draft_keys())
 
 
 class ConflictUITests(UITestCase):

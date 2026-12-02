@@ -86,6 +86,11 @@
     return ids;
   }
 
+  function removeOrphanDrafts() {
+    const known = new Set(state.notes.map((n) => n.id));
+    draftIds().filter((id) => !known.has(id)).forEach(removeDraft);
+  }
+
   // ---------- Editor state ----------
 
   function isDirty() {
@@ -327,6 +332,7 @@
     }
     state.folders = result.data.folders;
     state.notes = result.data.notes;
+    removeOrphanDrafts();
     renderTree();
   }
 
