@@ -14,3 +14,7 @@
 ## Feature Branches
 
 - Before starting of a new feature or an MVP, create a feature branch to work on it
+
+## Testing
+
+- Adopt test driven development
