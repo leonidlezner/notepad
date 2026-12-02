@@ -52,6 +52,7 @@ Rules:
 - **Drag and drop:** rows are draggable. Drop on a folder row or on the empty space below the tree (top level). Dragging a selected item moves the whole selection; dragging an unselected one selects only it. Folders can't go into themselves or their own subfolders (no highlight). The target folder expands and the moved items stay selected. An open note stays open. Mouse only.
 - No tabs: one note is open at a time.
 - **Editor:** single-line title above a CodeMirror 6 editor (dark theme, Markdown with highlighted fenced code in 12 languages, line wrapping, undo, search). VS Code line shortcuts work: Alt+Up/Down moves lines, Shift+Alt+Up/Down copies them. A live preview is rendered by `marked` and sanitized by DOMPurify. `#body` is the editor's contenteditable element. `el.body.value` in `app.js` is a shim over the editor.
+- **Download:** the toolbar button after Save (enabled while a note is open) downloads the current editor text, including unsaved edits, as `<title>.md`, built in the browser. The file name comes from the current title: characters invalid in file names are removed, whitespace is collapsed, edge dots are trimmed, an empty name becomes "Untitled", Windows reserved names (also with an extension, `con.txt`) get a `_` prefix, and it is cut to 100 characters. `.md` is appended unless the name already ends in a dot plus 1 to 5 letters or digits (`report.txt`, `v1.2`). It does not save the note.
 - **Save:** manual, with the button or Ctrl/Cmd+S. It writes title and body together. It is enabled only when the note differs from its saved text.
 - **Conflict (409):** a confirm dialog offers overwrite (`force`) or keep editing.
 - **Reload:** the view is restored from `sessionStorage` (`notebook:<userId>:ui`): expanded folders, the selection with its anchor and the open note (reopened through the normal flow, so a draft prompt can appear). It is per tab, not shared between tabs, and deleted on logout. Missing items are skipped and corrupt data is ignored.
@@ -63,7 +64,7 @@ Rules:
   - When the tree loads, drafts of the user whose note no longer exists are deleted.
 
 ## Tests
-- Run with `uv run python manage.py test notes`: 187 tests, about 200 s. `notes.tests` is the API suite and is quick.
+- Run with `uv run python manage.py test notes`: 194 tests, about 200 s. `notes.tests` is the API suite and is quick.
 - UI tests drive headless Chromium through Django's live server. Run `uv run playwright install chromium firefox` once; one double-click test also runs in Firefox.
 - Not covered: the native `beforeunload` tab-close warning, and the F2 shortcut.
 - Project rules (in `AGENTS.md`): test-driven development, a feature branch per feature, tests at API and UI level, the `tester` subagent writes and runs tests.

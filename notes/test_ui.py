@@ -1476,3 +1476,120 @@ class RestoreViewUITests(SelectionUITestCase):
         self.assertEqual(tab2.locator('#tree .row.selected').count(), 0)
         self.assertTrue(tab2.locator('#editor').is_hidden())
         tab2.close()
+
+
+class DownloadUITests(UITestCase):
+    def open_note(self, title='Old', body='old'):
+        note = Note.objects.create(owner=self.user, title=title, body=body)
+        self.open_app()
+        self.row(title).click()
+        self.page.wait_for_selector('#editor:not([hidden])')
+        return note
+
+    def download_text(self):
+        with self.page.expect_download() as info:
+            self.page.click('#btn-download')
+        download = info.value
+        with open(download.path(), encoding='utf-8', newline='') as f:
+            return download.suggested_filename, f.read()
+
+    def test_download_button_is_icon_only_after_save_with_labels(self):
+        self.open_app()
+        button = self.page.locator('#btn-download')
+        self.assertGreaterEqual(button.locator('svg').count(), 1)
+        self.assertEqual(button.inner_text().strip(), '')
+        self.assertEqual(button.get_attribute('aria-label'), 'Download')
+        self.assertEqual(button.get_attribute('title'), 'Download as Markdown')
+        self.assertTrue(
+            self.page.evaluate("document.getElementById('btn-download').previousElementSibling.id === 'btn-save'")
+        )
+
+    def test_download_disabled_without_open_note_and_enabled_with_one(self):
+        Note.objects.create(owner=self.user, title='N', body='x')
+        self.open_app()
+        self.assertTrue(self.page.locator('#btn-download').is_disabled())
+        self.row('N').click()
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.assertTrue(self.page.locator('#btn-download').is_enabled())
+
+    def test_download_saves_unsaved_editor_content_and_title(self):
+        self.open_note(title='Old', body='old')
+        self.page.fill('#title', 'New')
+        self.page.fill('#body', 'edited **body**\n\nline two')
+        filename, content = self.download_text()
+        self.assertEqual(filename, 'New.md')
+        self.assertEqual(content, 'edited **body**\n\nline two')
+
+    def test_download_does_not_add_title_heading_to_body(self):
+        self.open_note(title='Meeting notes', body='just text')
+        filename, content = self.download_text()
+        self.assertEqual(filename, 'Meeting notes.md')
+        self.assertEqual(content, 'just text')
+
+    def test_empty_body_downloads_empty_file(self):
+        self.open_note(title='E', body='')
+        filename, content = self.download_text()
+        self.assertEqual(filename, 'E.md')
+        self.assertEqual(content, '')
+
+    def test_download_does_not_save_or_clear_dirty_state(self):
+        note = self.open_note(title='Old', body='old')
+        self.page.fill('#body', 'changed')
+        self.page.wait_for_function('Object.keys(localStorage).some(k => k.startsWith("notebook:"))')
+        self.download_text()
+        self.assertTrue(self.page.locator('#btn-save').is_enabled())
+        note.refresh_from_db()
+        self.assertEqual(note.body, 'old')
+        self.assertEqual(self.row('Old').count(), 1)
+        self.assertGreaterEqual(len(self.draft_keys()), 1)
+
+    def test_filename_rules(self):
+        cases = [
+            ('a/b:c*d?e"f<g>h|i\\j', 'abcdefghij.md'),
+            ('  Hello   World  ', 'Hello World.md'),
+            ('Note.', 'Note.md'),
+            ('...', 'Untitled.md'),
+            ('???', 'Untitled.md'),
+            ('con', '_con.md'),
+            ('Café Ünï', 'Café Ünï.md'),
+            ('Meeting notes', 'Meeting notes.md'),
+            ('a\tb', 'a b.md'),
+            ('x' * 300, 'x' * 100 + '.md'),
+        ]
+        self.open_note(title='Start', body='body')
+        for title, expected in cases:
+            with self.subTest(title=title[:40]):
+                self.page.fill('#title', title)
+                filename, _ = self.download_text()
+                self.assertEqual(filename, expected)
+
+    def test_filename_keeps_existing_extension(self):
+        self.check_filenames([
+            ('report.txt', 'report.txt'),
+            ('notes.md', 'notes.md'),
+            ('archive.tar.gz', 'archive.tar.gz'),
+            ('v1.2', 'v1.2'),
+            ('Notes.MD', 'Notes.MD'),
+        ])
+
+    def test_filename_adds_md_when_there_is_no_extension(self):
+        # Chromium stops delivering downloads after about ten per page, so the cases are split over two tests.
+        self.check_filenames([
+            ('Dr. Smith', 'Dr. Smith.md'),
+            ('file.', 'file.md'),
+            ('.gitignore', 'gitignore.md'),
+            ('file.markdown', 'file.markdown.md'),
+            ('con.txt', '_con.txt'),
+            ('Meeting', 'Meeting.md'),
+        ])
+
+    def check_filenames(self, cases):
+        self.open_note(title='Start', body='body')
+        for title, expected in cases:
+            with self.subTest(title=title):
+                body = f'body for {title}\n\n- item'
+                self.page.fill('#title', title)
+                self.page.fill('#body', body)
+                filename, content = self.download_text()
+                self.assertEqual(filename, expected)
+                self.assertEqual(content, body)

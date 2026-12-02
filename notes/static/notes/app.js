@@ -8,7 +8,7 @@
 
   const $ = (id) => document.getElementById(id);
   const el = {
-    save: $('btn-save'), newNote: $('btn-new-note'), newFolder: $('btn-new-folder'),
+    save: $('btn-save'), download: $('btn-download'), newNote: $('btn-new-note'), newFolder: $('btn-new-folder'),
     rename: $('btn-rename'), del: $('btn-delete'), status: $('status'),
     tree: $('tree'), editor: $('editor'), empty: $('empty'),
     title: $('title'), preview: $('preview'),
@@ -139,6 +139,7 @@
   function refreshControls() {
     const dirty = isDirty();
     el.save.disabled = !dirty;
+    el.download.disabled = !state.current;
     const only = state.selection.size === 1 ? [...state.selection.values()][0] : null;
     el.rename.disabled = !(only && only.type === 'folder');
     el.del.disabled = state.selection.size === 0;
@@ -208,6 +209,37 @@
     loadIntoEditor(note, fields);
     refreshControls();
     renderTree();
+  }
+
+  // ---------- Download ----------
+
+  // A title that already ends in a short extension (report.txt) is used as the file name.
+  const HAS_EXTENSION = /[^.]\.[A-Za-z0-9]{1,5}$/;
+  const RESERVED_NAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+
+  function fileNameFor(title) {
+    let name = title
+      .replace(/[\/\\:*?"<>|\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/^\.+|\.+$/g, '')
+      .trim();
+    name = name.slice(0, 100).trim().replace(/\.+$/, '');
+    if (!name) name = 'Untitled';
+    if (RESERVED_NAMES.test(name.split('.')[0])) name = `_${name}`;
+    return HAS_EXTENSION.test(name) ? name : `${name}.md`;
+  }
+
+  function downloadNote() {
+    if (!state.current) return;
+    const blob = new Blob([el.body.value], { type: 'text/markdown;charset=utf-8' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = fileNameFor(el.title.value);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
 
   // ---------- Saving ----------
@@ -768,6 +800,7 @@
 
   el.title.addEventListener('input', onEdit);
   el.save.addEventListener('click', () => save());
+  el.download.addEventListener('click', downloadNote);
   el.newNote.addEventListener('click', createNote);
   el.newFolder.addEventListener('click', createFolder);
   el.rename.addEventListener('click', renameSelected);
