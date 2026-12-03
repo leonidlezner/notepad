@@ -1,0 +1,76 @@
+import { el, state, flags, hooks } from './state.js';
+import { api, setStatus } from './api.js';
+import { draftIds, removeDraft, removeOrphanDrafts } from './drafts.js';
+import { clearSelection } from './selection.js';
+import { refreshControls, onEdit, save, flushDraft, openNote, cancelAutosave } from './editor.js';
+import { downloadNote } from './download.js';
+import { renderTree } from './tree.js';
+import { restoreView, clearView } from './view-state.js';
+import { createNote, createFolder, renameSelected, deleteSelected } from './actions.js';
+
+async function loadTree() {
+  const result = await api('GET', '/api/tree/');
+  if (!result.ok) {
+    setStatus('Could not load notes', true);
+    return;
+  }
+  state.folders = result.data.folders;
+  state.notes = result.data.notes;
+  removeOrphanDrafts();
+  const restoreNoteId = flags.viewRestored ? null : restoreView();
+  renderTree();
+  if (restoreNoteId) await openNote(restoreNoteId);
+}
+
+hooks.renderTree = renderTree;
+hooks.loadTree = loadTree;
+
+el.title.addEventListener('input', onEdit);
+el.save.addEventListener('click', () => save());
+el.download.addEventListener('click', downloadNote);
+el.newNote.addEventListener('click', createNote);
+el.newFolder.addEventListener('click', createFolder);
+el.rename.addEventListener('click', renameSelected);
+el.del.addEventListener('click', deleteSelected);
+
+document.addEventListener('keydown', (event) => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+    event.preventDefault();
+    save();
+  } else if (event.key === 'Escape') {
+    const inField = event.target.closest && event.target.closest('#title, #editor-host');
+    if (!inField && state.selection.size) {
+      clearSelection();
+      refreshControls();
+      renderTree();
+    }
+  } else if (event.key === 'F2') {
+    event.preventDefault();
+    renameSelected();
+  }
+});
+
+window.addEventListener('beforeunload', (event) => {
+  if (flags.loggingOut) return;
+  flushDraft();
+  if (draftIds().length) {
+    event.preventDefault();
+    event.returnValue = '';
+  }
+});
+
+el.logout.addEventListener('submit', (event) => {
+  flushDraft();
+  const ids = draftIds();
+  if (ids.length && !confirm(`You have ${ids.length} unsaved draft(s) in this browser. They will be deleted when you log out.\n\nLog out anyway?`)) {
+    event.preventDefault();
+    return;
+  }
+  flags.loggingOut = true;
+  cancelAutosave();
+  ids.forEach(removeDraft);
+  clearView();
+});
+
+refreshControls();
+loadTree();

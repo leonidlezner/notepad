@@ -1,0 +1,154 @@
+import { el, state, flags, hooks } from './state.js';
+import { api, setStatus } from './api.js';
+import { readDraft, writeDraft, removeDraft } from './drafts.js';
+
+let autosaveTimer = null;
+
+const cm = window.NotebookEditor.create({ parent: document.getElementById('editor-host'), onChange: () => onEdit() });
+export const body = {
+  get value() { return cm.getValue(); },
+  set value(text) { cm.setValue(text); },
+};
+
+export function cancelAutosave() {
+  clearTimeout(autosaveTimer);
+  autosaveTimer = null;
+}
+
+export function isDirty() {
+  const c = state.current;
+  return !!c && (el.title.value !== c.savedTitle || body.value !== c.savedBody);
+}
+
+function renderPreview() {
+  el.preview.innerHTML = DOMPurify.sanitize(marked.parse(body.value));
+}
+
+export function flushDraft() {
+  cancelAutosave();
+  const c = state.current;
+  if (!c) return;
+  if (isDirty()) {
+    writeDraft(c.id, { title: el.title.value, body: body.value, base: c.loadedAt, savedAt: Date.now() });
+  } else {
+    removeDraft(c.id);
+  }
+}
+
+export function confirmDiscardChanges() {
+  const c = state.current;
+  if (!c || !isDirty()) return true;
+  if (!confirm(`The note "${c.savedTitle}" has unsaved changes. They will be lost, including the autosaved copy in this browser.\n\nContinue without saving?`)) {
+    return false;
+  }
+  cancelAutosave();
+  removeDraft(c.id);
+  return true;
+}
+
+export function refreshControls() {
+  const dirty = isDirty();
+  el.save.disabled = !dirty;
+  el.download.disabled = !state.current;
+  const only = state.selection.size === 1 ? [...state.selection.values()][0] : null;
+  el.rename.disabled = !(only && only.type === 'folder');
+  el.del.disabled = state.selection.size === 0;
+  if (dirty !== flags.lastDirty) {
+    flags.lastDirty = dirty;
+    hooks.renderTree();
+  }
+}
+
+export function onEdit() {
+  renderPreview();
+  if (!isDirty()) flushDraft();
+  refreshControls();
+  clearTimeout(autosaveTimer);
+  autosaveTimer = setTimeout(flushDraft, 300);
+}
+
+function showEditor(visible) {
+  el.editor.hidden = !visible;
+  el.empty.hidden = visible;
+}
+
+export function closeEditor() {
+  cancelAutosave();
+  state.current = null;
+  flags.lastDirty = false;
+  showEditor(false);
+  refreshControls();
+}
+
+function loadIntoEditor(note, fields) {
+  state.current = { id: note.id, loadedAt: fields.loadedAt, savedTitle: note.title, savedBody: note.body };
+  el.title.value = fields.title;
+  body.value = fields.body;
+  flags.lastDirty = isDirty();
+  showEditor(true);
+  renderPreview();
+}
+
+export async function openNote(id) {
+  if (state.current && state.current.id === id) return;
+  const result = await api('GET', `/api/notes/${id}/`);
+  if (!result.ok) {
+    flushDraft();
+    setStatus('Could not open the note', true);
+    await hooks.loadTree();
+    return;
+  }
+  const note = result.data;
+  let fields = { title: note.title, body: note.body, loadedAt: note.updated_at };
+  const draft = readDraft(id);
+  if (draft) {
+    const differs = draft.title !== note.title || draft.body !== note.body;
+    const newer = draft.base === note.updated_at || draft.savedAt > Date.parse(note.updated_at);
+    if (differs && newer) {
+      const when = new Date(draft.savedAt).toLocaleString();
+      if (confirm(`A newer unsaved version of this note was found in this browser (edited ${when}).\n\nOK: restore it\nCancel: use the saved version`)) {
+        fields = { title: draft.title, body: draft.body, loadedAt: draft.base };
+      } else {
+        removeDraft(id);
+      }
+    } else {
+      removeDraft(id);
+    }
+  }
+  loadIntoEditor(note, fields);
+  refreshControls();
+  hooks.renderTree();
+}
+
+export async function save(force = false) {
+  const c = state.current;
+  if (!c || (!force && !isDirty())) return;
+  flushDraft();
+  const sent = { title: el.title.value, body: body.value };
+  const result = await api('PUT', `/api/notes/${c.id}/`, { ...sent, updated_at: c.loadedAt, force });
+  if (state.current !== c) return;
+
+  if (result.status === 409) {
+    if (confirm('This note was changed on the server (another tab or device) after you opened it.\n\nOK: overwrite the server version with yours\nCancel: keep editing without saving')) {
+      await save(true);
+    } else {
+      setStatus('Not saved: the note changed on the server', true);
+    }
+    return;
+  }
+  if (!result.ok) {
+    setStatus('Save failed', true);
+    return;
+  }
+  const note = result.data;
+  c.loadedAt = note.updated_at;
+  c.savedTitle = note.title;
+  c.savedBody = note.body;
+  if (el.title.value === sent.title) el.title.value = note.title;
+  const entry = state.notes.find((n) => n.id === note.id);
+  if (entry) entry.title = note.title;
+  flushDraft();
+  setStatus('Saved');
+  refreshControls();
+  hooks.renderTree();
+}
