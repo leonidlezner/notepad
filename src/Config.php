@@ -13,6 +13,7 @@ final class Config
         'DB_NAME' => 'db_name',
         'DB_USER' => 'db_user',
         'DB_PASS' => 'db_pass',
+        'TRUST_PROXY' => 'trust_proxy',
     ];
 
     /** @return array<string, string> */
@@ -33,6 +34,10 @@ final class Config
         foreach (self::KEYS as $envKey => $name) {
             $fromProcess = getenv($envKey);
             $config[$name] = $fromProcess !== false ? $fromProcess : ($values[$envKey] ?? '');
+        }
+        // Only believe X-Forwarded-* headers when this is explicitly switched on (behind a proxy you control).
+        if ($config['trust_proxy'] === '') {
+            $config['trust_proxy'] = '0';
         }
         return $config;
     }

@@ -10,6 +10,10 @@ use PDO;
 final class Sessions
 {
     public const COOKIE = 'session';
+    /** Over HTTPS the cookie gets the __Host- prefix: the browser then only accepts it as Secure, for the whole site, without a Domain. */
+    public const HOST_COOKIE = '__Host-session';
+    /** A logged-in session ends this long after login even if it is in constant use. */
+    public const ABSOLUTE_DAYS = 30;
     private const IDLE_DAYS = 14;
     /** Anonymous sessions only carry the login form's CSRF token, so they expire much sooner. */
     public const ANONYMOUS_IDLE_MINUTES = 60;
@@ -54,7 +58,8 @@ final class Sessions
 
     private static function liveCondition(): string
     {
-        return '((user_id IS NOT NULL AND last_seen > NOW(6) - INTERVAL ' . self::IDLE_DAYS . ' DAY)'
+        return '((user_id IS NOT NULL AND last_seen > NOW(6) - INTERVAL ' . self::IDLE_DAYS . ' DAY'
+            . ' AND created_at > NOW(6) - INTERVAL ' . self::ABSOLUTE_DAYS . ' DAY)'
             . ' OR (user_id IS NULL AND last_seen > NOW(6) - INTERVAL ' . self::ANONYMOUS_IDLE_MINUTES . ' MINUTE))';
     }
 
@@ -77,7 +82,7 @@ final class Sessions
 
     public static function cookieHeader(string $value, bool $secure, bool $clear = false): string
     {
-        $header = self::COOKIE . '=' . $value . '; Path=/; HttpOnly; SameSite=Lax';
+        $header = ($secure ? self::HOST_COOKIE : self::COOKIE) . '=' . $value . '; Path=/; HttpOnly; SameSite=Lax';
         if ($clear) {
             $header .= '; Max-Age=0';
         }

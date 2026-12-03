@@ -24,6 +24,6 @@ try {
     $response = str_starts_with($request->path(), '/api/')
         ? Response::json(['error' => 'internal error'], 500)
         : new Response(500, 'Internal error', ['Content-Type' => 'text/plain; charset=utf-8']);
-    $response = SecurityHeaders::apply($response);
+    $response = SecurityHeaders::apply($response->withHeader('Cache-Control', 'no-store'), $request->isSecure());
 }
 $response->send();

@@ -22,6 +22,23 @@ abstract class AppTestCase extends DatabaseTestCase
         return new App($this->pdo, $GLOBALS['NOTEBOOK_TEST_DB_CONFIG']);
     }
 
+    /** @param array<string, string> $overrides merged over the test config, e.g. ['trust_proxy' => '1'] */
+    protected function makeAppWith(array $overrides): App
+    {
+        return new App($this->pdo, $overrides + $GLOBALS['NOTEBOOK_TEST_DB_CONFIG']);
+    }
+
+    /**
+     * Builds a request with explicit cookies (name => value), headers and server vars.
+     * @param array<string, string> $headers
+     * @param array<string, string> $cookies
+     * @param array<string, string> $server
+     */
+    protected function buildRequest(string $method, string $path, array $headers = [], string $body = '', array $cookies = [], array $server = []): Request
+    {
+        return new Request($method, $path, $headers, $body, [], $cookies, $this->server($server));
+    }
+
     /** @return array<string, mixed> */
     protected function createUser(string $username, string $password): array
     {
@@ -80,14 +97,17 @@ abstract class AppTestCase extends DatabaseTestCase
         return $value[1] ?? '';
     }
 
-    /** Parses the session cookie value from a Set-Cookie header, or null. */
+    /**
+     * Parses the session cookie value from a Set-Cookie header, or null.
+     * Accepts both the plain 'session' cookie (HTTP) and '__Host-session' (HTTPS).
+     */
     protected function cookieFrom(Response $response): ?string
     {
         $header = $response->header('Set-Cookie');
         if ($header === null) {
             return null;
         }
-        return preg_match('/(?:^|[;\s])session=([0-9a-f]{64})(?:;|$)/', $header, $m) ? $m[1] : null;
+        return preg_match('/(?:^|[;\s])(?:__Host-)?session=([0-9a-f]{64})(?:;|$)/', $header, $m) ? $m[1] : null;
     }
 
     /** @return array<string, mixed>|null the sessions row for a cookie value */

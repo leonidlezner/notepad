@@ -9,12 +9,15 @@ final class SecurityHeaders
     private const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
         . "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 
-    public static function apply(Response $response): Response
+    public static function apply(Response $response, bool $secure = false): Response
     {
-        return $response
+        $response = $response
             ->withHeader('X-Frame-Options', 'DENY')
             ->withHeader('X-Content-Type-Options', 'nosniff')
             ->withHeader('Referrer-Policy', 'same-origin')
             ->withHeader('Content-Security-Policy', self::CSP);
+        return $secure
+            ? $response->withHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
+            : $response;
     }
 }
