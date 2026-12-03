@@ -67,7 +67,13 @@ final class FolderController
     private function delete(Request $request, int $owner, array $params): Response
     {
         $folder = $this->own($owner, $params['id']);
-        $this->folders->delete($owner, [$folder['id']]);
+        Database::transaction($this->pdo, function () use ($owner, $folder): void {
+            $this->users->lock($owner);
+            $graph = FolderGraph::fromParents($this->folders->parents($owner));
+            foreach ($graph->deletionLevels([$folder['id']]) as $level) {
+                $this->folders->delete($owner, $level);
+            }
+        });
         return new Response(204);
     }
 

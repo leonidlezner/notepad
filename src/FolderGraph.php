@@ -101,6 +101,33 @@ final class FolderGraph
         return $height;
     }
 
+    /**
+     * The folders to delete for a selection: the given folders and all their descendants, grouped by depth, deepest
+     * first. Deleting level by level keeps every foreign key cascade one level deep, because MySQL stops cascading
+     * after 15 levels.
+     *
+     * @param list<string> $folderIds
+     * @return list<list<string>>
+     */
+    public function deletionLevels(array $folderIds): array
+    {
+        $all = [];
+        foreach ($folderIds as $id) {
+            if ($this->has($id)) {
+                $all[$id] = true;
+                foreach ($this->descendants($id) as $descendant) {
+                    $all[$descendant] = true;
+                }
+            }
+        }
+        $byDepth = [];
+        foreach (array_keys($all) as $id) {
+            $byDepth[$this->depth((string) $id)][] = (string) $id;
+        }
+        krsort($byDepth);
+        return array_values($byDepth);
+    }
+
     /** True if the folder itself or any of its ancestors is in the list. */
     public function isInsideAny(?string $folderId, array $selectedFolderIds): bool
     {
