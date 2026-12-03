@@ -17,6 +17,7 @@ Scope: local development only (`php -c php-dev.ini -S`, MySQL in Docker). Produc
 - `migrations/*.sql`: the schema, applied in file order by `php bin/migrate.php` (`--test` for the test database).
 - `bin/`: `create-user.php`, `set-password.php`, `delete-user.php`, `migrate.php`.
 - `docker-compose.yml` + `docker/mysql-init/`: MySQL 8.4 on `127.0.0.1:3307` with databases `notebook` and `notebook_test`. Configuration is in `.env` (see `.env.example`).
+- `tools/vendor/`: pins `marked` and `dompurify` (exact versions, lockfile with integrity hashes). Rebuild the vendored `marked.min.js` and `purify.min.js` with `cd tools/vendor && npm ci && npm run build` (needs Node); `tests/VendorFilesTest.php` checks that the files match the lockfile. The preview sanitizes with DOMPurify and forbids `<style>`.
 - `tools/codemirror/`: source of the CodeMirror bundle. Rebuild with `cd tools/codemirror && npm ci && npm run build` (needs Node). The output `public/static/notes/vendor/codemirror.bundle.js` is committed.
 - `tests/`: PHPUnit API tests. `tests/Ui/`: PHPUnit + Playwright UI tests (testsuite `ui`).
 - `.opencode/agents/`: project agents `security` (read-only reviewer on Claude Opus), `issue-manager` (interviews the user, writes briefs to `docs/issues/`) and `tester`.
