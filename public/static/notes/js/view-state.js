@@ -1,19 +1,22 @@
-import { state, flags, viewKey } from './state.js';
+import { state, flags, viewKey, expandedKey } from './state.js';
 import { ancestorsOf } from './graph.js';
 import { keyOf, isSelected } from './selection.js';
 
-// The view (open note, selection, expanded folders) lives in sessionStorage: it survives a reload but is not shared between tabs.
+// The open note and selection live in sessionStorage: they survive a reload but are not shared between tabs.
+// The expanded folders are a per-user preference in localStorage.
 export function saveView() {
   if (!flags.viewRestored || flags.loggingOut) return;
   try {
     const view = {
-      expanded: [...state.expanded],
       selection: [...state.selection.values()],
       anchor: state.selected,
       note: state.current ? state.current.id : null,
     };
-    if (!view.expanded.length && !view.selection.length && !view.note) sessionStorage.removeItem(viewKey);
+    if (!view.selection.length && !view.note) sessionStorage.removeItem(viewKey);
     else sessionStorage.setItem(viewKey, JSON.stringify(view));
+    if (state.expanded.size || localStorage.getItem(expandedKey) !== null) {
+      localStorage.setItem(expandedKey, JSON.stringify([...state.expanded]));
+    }
   } catch (error) {
     // Storage may be full or blocked; the view just won't be restored.
   }
@@ -25,6 +28,15 @@ function readView() {
     return view && typeof view === 'object' ? view : null;
   } catch (error) {
     return null;
+  }
+}
+
+function readExpanded() {
+  try {
+    const ids = JSON.parse(localStorage.getItem(expandedKey));
+    return Array.isArray(ids) ? ids : [];
+  } catch (error) {
+    return [];
   }
 }
 
@@ -40,13 +52,13 @@ export function clearView() {
 export function restoreView() {
   const view = readView();
   flags.viewRestored = true;
-  if (!view) return null;
   const folderIds = new Set(state.folders.map((f) => f.id));
+  readExpanded().filter((id) => folderIds.has(id)).forEach((id) => state.expanded.add(id));
+  if (!view) return null;
   const noteIds = new Set(state.notes.map((n) => n.id));
   const exists = (item) => item && typeof item === 'object'
     && ((item.type === 'folder' && folderIds.has(item.id)) || (item.type === 'note' && noteIds.has(item.id)));
   const list = (value) => (Array.isArray(value) ? value : []);
-  list(view.expanded).filter((id) => folderIds.has(id)).forEach((id) => state.expanded.add(id));
   list(view.selection).filter(exists).forEach((item) => state.selection.set(keyOf(item.type, item.id), { type: item.type, id: item.id }));
   state.selected = exists(view.anchor) && isSelected(view.anchor.type, view.anchor.id)
     ? { type: view.anchor.type, id: view.anchor.id }

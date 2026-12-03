@@ -201,7 +201,7 @@ final class RestoreViewUiTest extends SelectionUiTestCase
         $this->assertSame([], $this->selectedNames());
     }
 
-    public function test08SecondTabDoesNotInheritViewState(): void
+    public function test08SecondTabSharesExpandedFoldersButNotSelectionOrNote(): void
     {
         $folder = Folder::create(owner: $this->user, name: 'F');
         Note::create(owner: $this->user, title: 'Inside', folder: $folder);
@@ -218,7 +218,7 @@ final class RestoreViewUiTest extends SelectionUiTestCase
         $tab2->goto(self::$baseUrl . '/');
         $tab2->waitForSelector('#tree .row');
         usleep(300000);
-        $this->assertSame(0, $tab2->locator('#tree .row')->filter(['hasText' => 'Inside'])->count());
+        $this->assertSame(1, $tab2->locator('#tree .row')->filter(['hasText' => 'Inside'])->count());
         $this->assertSame(0, $tab2->locator('#tree .row.selected')->count());
         $this->assertTrue($tab2->locator('#editor')->isHidden());
         $tab2->close();
