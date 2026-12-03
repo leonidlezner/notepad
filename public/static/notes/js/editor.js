@@ -21,7 +21,7 @@ export function isDirty() {
 }
 
 function renderPreview() {
-  el.preview.innerHTML = DOMPurify.sanitize(marked.parse(body.value));
+  el.preview.innerHTML = DOMPurify.sanitize(marked.parse(body.value), { FORBID_TAGS: ['style'] });
 }
 
 export function flushDraft() {
