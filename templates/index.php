@@ -37,6 +37,6 @@
   <script src="/static/notes/vendor/marked.min.js"></script>
   <script src="/static/notes/vendor/purify.min.js"></script>
   <script src="/static/notes/vendor/codemirror.bundle.js"></script>
-  <script src="/static/notes/app.js"></script>
+  <script type="module" src="/static/notes/js/main.js"></script>
 </body>
 </html>

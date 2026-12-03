@@ -1,0 +1,38 @@
+// Shared state, DOM references and cross-module hooks.
+// `hooks` breaks import cycles: low-level modules (editor, dragdrop) call hooks.renderTree()
+// and hooks.loadTree(), which main.js fills in with the real functions at startup.
+export const userId = document.body.dataset.userId;
+export const csrfToken = document.querySelector('#logout-form [name=csrf_token]').value;
+export const draftPrefix = `notebook:${userId}:draft:`;
+export const viewKey = `notebook:${userId}:ui`;
+
+export const $ = (id) => document.getElementById(id);
+export const el = {
+  save: $('btn-save'), download: $('btn-download'), newNote: $('btn-new-note'), newFolder: $('btn-new-folder'),
+  rename: $('btn-rename'), del: $('btn-delete'), status: $('status'),
+  tree: $('tree'), editor: $('editor'), empty: $('empty'),
+  title: $('title'), preview: $('preview'),
+  logout: $('logout-form'),
+};
+
+export const state = {
+  folders: [],
+  notes: [],
+  expanded: new Set(),
+  selected: null, // the last-clicked item (anchor): { type: 'folder' | 'note', id }
+  selection: new Map(), // key `${type}:${id}` -> { type, id }
+  visible: [], // rows in render order, for Shift ranges
+  drag: null, // { items } while dragging
+  current: null, // { id, loadedAt, savedTitle, savedBody }
+};
+
+export const flags = {
+  lastDirty: false,
+  loggingOut: false,
+  viewRestored: false,
+};
+
+export const hooks = {
+  renderTree() {},
+  loadTree() {},
+};
