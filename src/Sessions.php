@@ -11,6 +11,10 @@ final class Sessions
 {
     public const COOKIE = 'session';
     private const IDLE_DAYS = 14;
+    /** Anonymous sessions only carry the login form's CSRF token, so they expire much sooner. */
+    public const ANONYMOUS_IDLE_MINUTES = 60;
+    /** Upper bound for anonymous rows, so unauthenticated requests can't grow the table without limit. */
+    public const MAX_ANONYMOUS = 10000;
 
     public function __construct(private PDO $pdo)
     {
@@ -23,7 +27,7 @@ final class Sessions
             return null;
         }
         $stmt = $this->pdo->prepare(
-            'SELECT * FROM sessions WHERE id = ? AND last_seen > NOW(6) - INTERVAL ' . self::IDLE_DAYS . ' DAY'
+            'SELECT * FROM sessions WHERE id = ? AND ' . self::liveCondition()
         );
         $stmt->execute([hash('sha256', $cookie)]);
         $row = $stmt->fetch();
@@ -37,12 +41,31 @@ final class Sessions
     /** @return array{0: string, 1: array<string, mixed>} cookie value and session row */
     public function create(?int $userId): array
     {
-        $this->pdo->exec('DELETE FROM sessions WHERE last_seen <= NOW(6) - INTERVAL ' . self::IDLE_DAYS . ' DAY');
+        $this->pdo->exec('DELETE FROM sessions WHERE NOT (' . self::liveCondition() . ')');
+        if ($userId === null) {
+            $this->enforceAnonymousCap();
+        }
         $cookie = bin2hex(random_bytes(32));
         $csrf = bin2hex(random_bytes(32));
         $this->pdo->prepare('INSERT INTO sessions (id, user_id, csrf_token) VALUES (?, ?, ?)')
             ->execute([hash('sha256', $cookie), $userId, $csrf]);
         return [$cookie, $this->find($cookie) ?? []];
+    }
+
+    private static function liveCondition(): string
+    {
+        return '((user_id IS NOT NULL AND last_seen > NOW(6) - INTERVAL ' . self::IDLE_DAYS . ' DAY)'
+            . ' OR (user_id IS NULL AND last_seen > NOW(6) - INTERVAL ' . self::ANONYMOUS_IDLE_MINUTES . ' MINUTE))';
+    }
+
+    /** Makes room for one more anonymous session by dropping the oldest ones. */
+    private function enforceAnonymousCap(): void
+    {
+        $count = (int) $this->pdo->query('SELECT COUNT(*) FROM sessions WHERE user_id IS NULL')->fetchColumn();
+        $excess = $count - self::MAX_ANONYMOUS + 1;
+        if ($excess > 0) {
+            $this->pdo->exec('DELETE FROM sessions WHERE user_id IS NULL ORDER BY last_seen ASC LIMIT ' . $excess);
+        }
     }
 
     public function destroy(?string $cookie): void
