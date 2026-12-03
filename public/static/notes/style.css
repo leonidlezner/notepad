@@ -109,3 +109,5 @@ button svg { display: block; }
 .toolbar-separator { width: 1px; height: 20px; margin: 0 10px 0 14px; background: #666; }
 #btn-scroll-sync[aria-pressed=true] { background: #094771; border-color: #1177bb; color: #fff; }
 #btn-scroll-sync[aria-pressed=true]:hover:not(:disabled) { background: #0e639c; }
+#btn-view-editor[aria-pressed=true], #btn-view-split[aria-pressed=true], #btn-view-preview[aria-pressed=true] { background: #094771; border-color: #1177bb; color: #fff; }
+#panes.view-editor #preview, #panes.view-preview #editor-host { display: none; }

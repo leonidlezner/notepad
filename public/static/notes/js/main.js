@@ -6,6 +6,7 @@ import { refreshControls, onEdit, save, flushDraft, openNote, cancelAutosave } f
 import { downloadNote } from './download.js';
 import { renderTree } from './tree.js';
 import { restoreView, clearView } from './view-state.js';
+import { initViewMode } from './view-mode.js';
 import { createNote, createFolder, renameSelected, deleteSelected } from './actions.js';
 
 async function loadTree() {
@@ -24,6 +25,7 @@ async function loadTree() {
 
 hooks.renderTree = renderTree;
 hooks.loadTree = loadTree;
+hooks.refreshControls = refreshControls;
 
 el.title.addEventListener('input', onEdit);
 el.save.addEventListener('click', () => save());
@@ -73,5 +75,6 @@ el.logout.addEventListener('submit', (event) => {
   clearView();
 });
 
+initViewMode();
 refreshControls();
 loadTree();
