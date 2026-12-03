@@ -6,13 +6,13 @@ namespace Notebook;
 
 final class PageController
 {
-    public function __construct(private Sessions $sessions, private UserRepository $users)
+    public function __construct(private Sessions $sessions, private UserRepository $users, private bool $trustProxy = false)
     {
     }
 
     public function index(Request $request): Response
     {
-        $session = $this->sessions->find($request->cookie(Sessions::COOKIE));
+        $session = $this->sessions->find($request->sessionCookie($this->trustProxy));
         if ($session === null || $session['user_id'] === null) {
             $next = str_replace('%2F', '/', rawurlencode($request->path()));
             return new Response(302, '', ['Location' => '/accounts/login/?next=' . $next]);

@@ -12,7 +12,7 @@ final class ConfigTest extends TestCase
     private string $file;
 
     /** @var list<string> */
-    private array $touchedEnv = ['APP_ENV', 'DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASS'];
+    private array $touchedEnv = ['APP_ENV', 'DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASS', 'TRUST_PROXY'];
 
     /** @var array<string, string|false> */
     private array $savedEnv = [];
@@ -78,6 +78,37 @@ final class ConfigTest extends TestCase
         $config = Config::fromEnv($this->file);
 
         $this->assertSame('abc=def==', $config['db_pass']);
+    }
+
+    public function testTrustProxyDefaultsToZero(): void
+    {
+        file_put_contents($this->file, "DB_HOST=db.local\n");
+
+        $config = Config::fromEnv($this->file);
+
+        $this->assertSame('0', $config['trust_proxy']);
+    }
+
+    public function testTrustProxyFromEnvFile(): void
+    {
+        file_put_contents($this->file, "TRUST_PROXY=1\n");
+
+        $this->assertSame('1', Config::fromEnv($this->file)['trust_proxy']);
+    }
+
+    public function testTrustProxyFromEnvironmentOverridesFile(): void
+    {
+        file_put_contents($this->file, "TRUST_PROXY=0\n");
+        putenv('TRUST_PROXY=1');
+
+        $this->assertSame('1', Config::fromEnv($this->file)['trust_proxy']);
+    }
+
+    public function testEnvExampleTurnsTrustProxyOff(): void
+    {
+        $example = file((__DIR__ . '/../.env.example'), FILE_IGNORE_NEW_LINES);
+
+        $this->assertContains('TRUST_PROXY=0', $example);
     }
 
     public function testEnvironmentVariablesOverrideFileValues(): void

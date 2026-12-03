@@ -20,13 +20,15 @@ final class App
         $this->router = new Router();
         $this->sessions = new Sessions($pdo);
         $this->users = new UserRepository($pdo);
-        $this->auth = new Auth($this->sessions, $this->users);
+        $this->trustProxy = ($config['trust_proxy'] ?? '0') === '1';
+        $this->auth = new Auth($this->sessions, $this->users, $this->trustProxy);
         $this->registerRoutes();
     }
 
     private Sessions $sessions;
     private UserRepository $users;
     private Auth $auth;
+    private bool $trustProxy;
 
     private function registerRoutes(): void
     {
@@ -34,7 +36,7 @@ final class App
         $this->router->add('GET', '/accounts/login/', $auth->showLogin(...));
         $this->router->add('POST', '/accounts/login/', $auth->login(...));
         $this->router->add('POST', '/accounts/logout/', $auth->logout(...));
-        $this->router->add('GET', '/', (new PageController($this->sessions, $this->users))->index(...));
+        $this->router->add('GET', '/', (new PageController($this->sessions, $this->users, $this->trustProxy))->index(...));
         $this->registerApi();
     }
 
@@ -57,6 +59,12 @@ final class App
     public function users(): UserRepository
     {
         return $this->users;
+    }
+
+    /** Whether X-Forwarded-* headers from a reverse proxy are believed (the TRUST_PROXY setting). */
+    public function trustProxy(): bool
+    {
+        return $this->trustProxy;
     }
 
     public function isSecure(Request $request): bool
@@ -95,11 +103,9 @@ final class App
     {
         try {
             if ((int) $request->header('Content-Length') > self::MAX_BODY_BYTES) {
-                return SecurityHeaders::apply(
-                    str_starts_with($request->path(), '/api/')
-                        ? Response::json(['error' => 'request too large'], 413)
-                        : new Response(413, 'Request too large', ['Content-Type' => 'text/plain; charset=utf-8'])
-                );
+                return $this->finish($request, str_starts_with($request->path(), '/api/')
+                    ? Response::json(['error' => 'request too large'], 413)
+                    : new Response(413, 'Request too large', ['Content-Type' => 'text/plain; charset=utf-8']));
             }
             $response = $this->router->dispatch($request);
             if ($response->status() === 404 && !str_starts_with($request->path(), '/api/')) {
@@ -109,6 +115,15 @@ final class App
             error_log((string) $error);
             $response = Response::json(['error' => 'internal error'], 500);
         }
-        return SecurityHeaders::apply($response);
+        return $this->finish($request, $response);
+    }
+
+    /** Headers every response gets: nothing from the app is cacheable, plus the security headers (and HSTS over HTTPS). */
+    private function finish(Request $request, Response $response): Response
+    {
+        if ($response->header('Cache-Control') === null) {
+            $response = $response->withHeader('Cache-Control', 'no-store');
+        }
+        return SecurityHeaders::apply($response, $request->isSecure($this->trustProxy));
     }
 }

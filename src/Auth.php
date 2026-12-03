@@ -7,13 +7,13 @@ namespace Notebook;
 /** Session authentication and CSRF protection. */
 final class Auth
 {
-    public function __construct(private Sessions $sessions, private UserRepository $users)
+    public function __construct(private Sessions $sessions, private UserRepository $users, private bool $trustProxy = false)
     {
     }
 
     public function isSecure(Request $request): bool
     {
-        return strtolower((string) ($request->server()['HTTPS'] ?? '')) === 'on';
+        return $request->isSecure($this->trustProxy);
     }
 
     /**
@@ -23,7 +23,7 @@ final class Auth
      */
     public function authenticate(Request $request): array|Response
     {
-        $session = $this->sessions->find($request->cookie(Sessions::COOKIE));
+        $session = $this->sessions->find($request->sessionCookie($this->trustProxy));
         $user = $session !== null && $session['user_id'] !== null ? $this->users->find((int) $session['user_id']) : null;
         if ($session === null || $user === null) {
             return Response::json(['error' => 'authentication required'], 401);

@@ -100,6 +100,37 @@ final class Request
         return $this->cookies[$name] ?? null;
     }
 
+    /** True for HTTPS, also behind a trusted proxy that says so in X-Forwarded-Proto (its last value counts). */
+    public function isSecure(bool $trustProxy = false): bool
+    {
+        if (strtolower((string) ($this->server['HTTPS'] ?? '')) === 'on') {
+            return true;
+        }
+        if (!$trustProxy) {
+            return false;
+        }
+        $values = explode(',', (string) $this->header('X-Forwarded-Proto'));
+        return strtolower(trim((string) end($values))) === 'https';
+    }
+
+    /** The client address: REMOTE_ADDR, or the last X-Forwarded-For entry (added by the trusted proxy). */
+    public function clientIp(bool $trustProxy = false): string
+    {
+        $remote = (string) ($this->server['REMOTE_ADDR'] ?? '');
+        if (!$trustProxy || $this->header('X-Forwarded-For') === null) {
+            return $remote;
+        }
+        $entries = explode(',', (string) $this->header('X-Forwarded-For'));
+        $last = trim((string) end($entries));
+        return filter_var($last, FILTER_VALIDATE_IP) !== false ? $last : $remote;
+    }
+
+    /** The session cookie of this request: `__Host-session` over HTTPS, `session` otherwise. */
+    public function sessionCookie(bool $trustProxy = false): ?string
+    {
+        return $this->cookie($this->isSecure($trustProxy) ? Sessions::HOST_COOKIE : Sessions::COOKIE);
+    }
+
     /** @return array<string, mixed> */
     public function query(): array
     {

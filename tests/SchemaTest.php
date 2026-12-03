@@ -140,6 +140,23 @@ final class SchemaTest extends DatabaseTestCase
         $this->assertSame(6, (int) $this->column('login_attempts', 'attempted_at')['DATETIME_PRECISION']);
     }
 
+    public function testLoginAttemptsHasIndexesForPruningAndLookups(): void
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT INDEX_NAME, COLUMN_NAME FROM information_schema.STATISTICS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?
+             ORDER BY INDEX_NAME, SEQ_IN_INDEX'
+        );
+        $stmt->execute(['login_attempts']);
+        $indexes = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $indexes[$row['INDEX_NAME']][] = $row['COLUMN_NAME'];
+        }
+
+        $this->assertContains(['attempted_at'], array_values($indexes), 'login_attempts needs an index on (attempted_at)');
+        $this->assertContains(['ip', 'attempted_at'], array_values($indexes), 'login_attempts needs an index on (ip, attempted_at)');
+    }
+
     public function testDeletingFolderCascadesToSubfoldersAndNotes(): void
     {
         $owner = $this->insertUser('alice');
