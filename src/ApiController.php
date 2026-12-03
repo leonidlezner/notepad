@@ -81,13 +81,22 @@ final class ApiController
             throw new ValidationFailed('name is required');
         }
         $parentId = self::uuid($data, 'parent');
-        if ($parentId !== null) {
-            $this->ownFolder($owner, $parentId);
+        $pdo = $this->app->pdo();
+        $pdo->beginTransaction();
+        try {
+            $this->tree->lockOwner($owner);
+            if ($parentId !== null) {
+                $this->ownFolder($owner, $parentId);
+            }
+            if ($this->tree->depth($owner, $parentId) + 1 > Tree::MAX_DEPTH) {
+                throw new ValidationFailed('folders can be nested at most ' . Tree::MAX_DEPTH . ' levels deep');
+            }
+            $id = $this->tree->createFolder($owner, $parentId, $name);
+            $pdo->commit();
+        } catch (\Throwable $error) {
+            $pdo->rollBack();
+            throw $error;
         }
-        if ($this->tree->depth($owner, $parentId) + 1 > Tree::MAX_DEPTH) {
-            throw new ValidationFailed('folders can be nested at most ' . Tree::MAX_DEPTH . ' levels deep');
-        }
-        $id = $this->tree->createFolder($owner, $parentId, $name);
         return Response::json(self::folderJson($this->ownFolder($owner, $id)), 201);
     }
 
@@ -166,6 +175,7 @@ final class ApiController
         $pdo = $this->app->pdo();
         $pdo->beginTransaction();
         try {
+            $this->tree->lockOwner($owner);
             [$parents, $folders, $notes] = $this->resolve($owner, $folderIds, $noteIds);
             if ($target !== null && !array_key_exists($target, $parents)) {
                 throw new NotFound();
@@ -189,6 +199,7 @@ final class ApiController
         $pdo = $this->app->pdo();
         $pdo->beginTransaction();
         try {
+            $this->tree->lockOwner($owner);
             [, $folders, $notes] = $this->resolve($owner, $folderIds, $noteIds);
             $this->tree->deleteNotes($owner, array_keys($notes));
             $this->tree->deleteFolders($owner, $folders);

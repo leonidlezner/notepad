@@ -22,6 +22,7 @@ Tables (InnoDB, utf8mb4): `users`, `folders`, `notes`, `sessions`, `login_attemp
 - Foreign keys cascade: deleting a user removes everything of theirs, deleting a folder removes its subfolders and notes.
 - Ownership, the cycle check and the depth cap are enforced in PHP (`ApiController`), not by the database.
 - Items sort by name or title, then creation time.
+- Folder creation, `/api/move/` and `/api/delete/` take a per-user lock (`SELECT ... FOR UPDATE` on the user row) inside their transaction, so two concurrent requests can't both pass the cycle or depth check. `app.js` also guards `ancestorsOf` and `descendantFolderIds` against cycles.
 - Folders can be nested at most 64 levels deep (`Tree::MAX_DEPTH`); a deeper create or move gives 400. `/api/move/` checks cycles and depth in memory and moves with bulk `UPDATE`s, so its cost doesn't grow with depth.
 - `updated_at` is returned as ISO 8601 with microseconds and `+00:00`. The conflict check compares that exact string.
 
@@ -83,4 +84,3 @@ Rules:
 - The conflict dialog can't show the server version next to yours.
 - Development defaults: the MySQL credentials are `notebook/notebook`, there is no HTTPS or production web server setup, and `Secure` cookies only work behind HTTPS. Fix all of these before any deployment.
 - The old Django data (`db.sqlite3`) was not migrated. It is gitignored and unused.
-- Two simultaneous moves could in theory create a folder cycle on a database with weaker isolation. Locking the user's folder rows would prevent it.
