@@ -1,5 +1,8 @@
 # Dirty dot stays after reverting a note to its saved text
 
+> Status: done. Written against the Django version of the app, so the file paths below (`notes/static/notes/app.js`, `notes/test_ui.py`, ...) refer to the old code. Today the frontend is in `public/static/notes/js/` and the UI tests in `tests/Ui/`.
+
+
 Type: bug
 Priority: not stated explicitly (treated as normal/high; user confirmed the summary)
 

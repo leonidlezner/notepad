@@ -1,6 +1,6 @@
 # Notebook: current state
 
-A private, multi-user notebook built with plain PHP 8.4 (no framework) and MySQL 8. The UI looks like VS Code: a tree of folders and notes on the left, one editor on the right. This file describes what exists today. The original requirements are in `docs/mvp-requirements.md`. Bug and change briefs are in `docs/issues/`, decisions in `docs/adr/`, terms in `GLOSSARY.md`.
+A private, multi-user notebook built with plain PHP 8.4 (no framework) and MySQL 8. The UI looks like VS Code: a tree of folders and notes on the left, one editor on the right. This file describes what exists today. Related: `development.md` (setup, commands, pitfalls), `api.md` (HTTP API), `deployment.md` (production checklist), decisions in `adr/`, change briefs in `issues/`, terms in `../GLOSSARY.md`, original requirements in `mvp-requirements.md`.
 
 Scope: local development only (`php -c php-dev.ini -S`, MySQL in Docker). Production setup, HTTPS and deployment are not done.
 
@@ -34,32 +34,24 @@ Tables (InnoDB, utf8mb4): `users`, `folders`, `notes`, `sessions`, `login_attemp
 - `updated_at` is returned as ISO 8601 with microseconds and `+00:00`. The conflict check compares that exact string.
 
 ## Pages and API
-All API endpoints return JSON, also for errors and 404s. Without a session they return 401 (checked before CSRF). Another user's item returns 404, the same as a missing one. A wrong method gives 405 with `Allow` after the login check. Unsafe requests (POST, PUT, PATCH, DELETE) must carry the session's token in the `X-CSRF-Token` header (forms use the `csrf_token` field), else 403.
+Full reference with examples and error codes: `api.md`. In short: all `/api/` endpoints return JSON (also for errors), need a session (401 first), unsafe methods need the `X-CSRF-Token` header (403), and another user's item looks like a missing one (404).
 
 | Route | Methods | Purpose |
 |---|---|---|
 | `/` | GET | The notebook page. It redirects to `/accounts/login/?next=/` when logged out. |
-| `/accounts/login/` | GET, POST | Login form. POST needs `csrf_token`; `next` is only followed for same-site paths. |
+| `/accounts/login/` | GET, POST | Login form. |
 | `/accounts/logout/` | POST | Ends the session. |
 | `/api/tree/` | GET | All of the user's folders and notes, without bodies. |
-| `/api/folders/` | POST | Create `{name, parent?}`. |
-| `/api/folders/<uuid>/` | GET, PATCH, DELETE | Read with `folder_count` and `note_count` (for the delete confirmation), rename `{name}`, delete. |
-| `/api/notes/` | POST | Create an "Untitled" note `{folder?}`. |
-| `/api/notes/<uuid>/` | GET, PUT, DELETE | Read, save `{title, body, updated_at, force?}`, delete. |
-| `/api/move/` | POST | Move `{items: [{type, id}], target: <folder id> or null}` in one transaction. Returns `{moved: {folders, notes}}`. Cycles give 400, foreign or missing items give 404 and nothing changes. Does not change `updated_at`. |
-| `/api/delete/` | POST | Delete `{items: [{type, id}]}` in one transaction. Returns `{deleted: {folders, notes}}`. |
+| `/api/folders/`, `/api/folders/<uuid>/` | POST; GET, PATCH, DELETE | Create, read (with counts), rename, delete folders. |
+| `/api/notes/`, `/api/notes/<uuid>/` | POST; GET, PUT, DELETE | Create, read, save (with the `updated_at` conflict check), delete notes. |
+| `/api/move/`, `/api/delete/` | POST | Move or delete several items in one transaction. |
 
-Rules:
-- **Conflict check:** `PUT` must send the `updated_at` it loaded. If it differs from the server's, the response is 409 with `current`. `force: true` skips the check (overwrite). A save always moves `updated_at` forward.
-- **Validation:** titles, names and bodies must be strings. Names and titles are trimmed and limited to 255 characters. A blank note title becomes "Untitled". A `parent`, `folder` or item id that isn't a valid UUID string gives 400. Bulk requests take 1 to 1000 items. Malformed or deeply nested JSON gives 400. Validation runs before the conflict check and before 404s.
-- **Sessions:** stored in the `sessions` table; the cookie holds a random value (only its SHA-256 is stored). It is `session` over HTTP and `__Host-session` over HTTPS (then `Secure`, `Path=/`, no `Domain`; only that name is accepted on HTTPS), always `HttpOnly` and `SameSite=Lax`. The id is regenerated at login. Logged-in sessions expire after 14 days without use and 30 days after login at the latest; anonymous ones (created for the login form's CSRF token) after 60 minutes, and there are at most 10,000 anonymous rows (the oldest are dropped first). A password change deletes the user's sessions. Logout sends `Clear-Site-Data: "storage"`.
-- **Usernames:** after trimming they must be valid UTF-8, 1 to 150 characters, with no control, zero-width or other invisible characters (`Username::normalize`). MySQL's collation ignores such characters when comparing, so lookalike names are refused at creation and never log in.
-- **Login form:** after a failed or locked-out login the form keeps the typed username (only names that satisfy the username rule, escaped) and focuses the password field. The password is never echoed.
-- **Login rate limit:** every attempt is recorded before the password is checked (so parallel requests can't slip through). More than 5 attempts per username and IP, or more than 20 per IP across all usernames, within 15 minutes give 429 until the window passes. A successful login clears that username's attempts; attempts older than 15 minutes are pruned. Names that break the username rule count under a hashed key (`invalid:` plus SHA-256), so they can't dodge the limit or lock out a real account.
-- **Behind a reverse proxy:** set `TRUST_PROXY=1` only if a proxy you control sets `X-Forwarded-Proto` and `X-Forwarded-For`. Then HTTPS detection (cookie name, `Secure`, HSTS) uses the last `X-Forwarded-Proto` value and the rate limits use the last `X-Forwarded-For` entry. With the default `0` both headers are ignored, so they can't be spoofed.
-- **Accounts:** created on the command line (`bin/create-user.php`). There is no signup page, web admin or password reset. Passwords use Argon2id (bcrypt as a fallback). A login for an unknown name is checked against a fixed dummy hash (`UserRepository::DUMMY_HASH`), so it takes as long as a wrong password for a real user. Regenerate that constant if the hash algorithm or its cost changes.
-- **Errors and limits:** `index.php` hides PHP errors and answers a failed startup (for example the database is down) with a plain 500 that still has the security headers. A request with `Content-Length` over 2 MiB gets 413. Run `php` with `-c php-dev.ini`, otherwise PHP prints its startup warning for oversized bodies before any code can run. Deleting folders (single, bulk or a whole user) goes level by level, deepest first, because MySQL stops foreign key cascades after 15 levels.
-- **Headers:** every response carries `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` and a Content Security Policy (`script-src 'self'`, inline styles allowed for CodeMirror). Every response also has `Cache-Control: no-store`, and responses to HTTPS requests carry `Strict-Transport-Security: max-age=31536000; includeSubDomains`.
+Other rules, in short:
+- **Security** (sessions, CSRF, usernames, passwords, login limits, proxies, headers, error handling): `adr/0003-security-model.md`. Production notes: `deployment.md`.
+- **Accounts** are created on the command line (`bin/create-user.php`); there is no signup page, web admin or password reset.
+- **Conflict check:** a note save must send the `updated_at` it loaded; if it differs, the answer is 409 with the server's note. A move never changes `updated_at`.
+- **Limits:** folders nest at most 64 levels, bulk requests take 1 to 1000 items, request bodies are limited to 2 MiB.
+- **Proxy:** `TRUST_PROXY=1` only behind a proxy you control that sets the forwarded headers.
 
 ## Frontend behavior (`public/static/notes/js/`)
 - **Modules:** native ES modules, no build step. `templates/index.php` loads the vendored classic scripts (`marked`, `DOMPurify`, `NotebookEditor` globals) and then `<script type="module" src="/static/notes/js/main.js">`. `state.js` (state, `el` DOM refs, flags, hooks), `api.js` (`api`, `setStatus`), `drafts.js` (localStorage drafts, orphan cleanup), `graph.js` (`ancestorsOf`, `descendantFolderIds`, `targetFolderId`), `selection.js` (selection logic, no rendering), `view-state.js` (sessionStorage view save/restore), `editor.js` (CodeMirror, dirty state, preview, open/close/save, `refreshControls`), `download.js`, `dragdrop.js`, `tree.js` (`renderTree`, rows, icons), `actions.js` (create, rename, delete), `main.js` (`loadTree`, event wiring, startup).
@@ -84,15 +76,16 @@ Rules:
   - When the tree loads, drafts of the user whose note no longer exists are deleted.
 
 ## Tests
-- API: PHPUnit in `tests/`, in-process against `notebook_test`: `vendor/bin/phpunit --no-coverage` (about 250 tests, about 2 min). Install with `composer install` after `docker compose up -d`.
-- UI: PHPUnit tests in `tests/Ui/` (testsuite `ui`, library `playwright-php/playwright`), headless Chromium against a `php -S` that each test class starts itself: `vendor/bin/phpunit --testsuite ui` (119 tests, about 2 min). Plain `vendor/bin/phpunit` runs only the API suite. Run `vendor/bin/playwright-install chromium firefox` once (Node 20+ is needed for the Playwright bridge); one double-click test also runs in Firefox. Fixtures use PDO (`Db`, `Folder`, `Note`, `User` in `tests/Ui/`). The library has no download API, so an init script records client-side downloads; `waitForFunction` is replaced by polling `evaluate()` because the CSP blocks eval.
+- API: PHPUnit in `tests/`, in-process against `notebook_test`: `vendor/bin/phpunit --no-coverage` (about 590 tests, about 3 min). Install with `composer install` after `docker compose up -d`.
+- UI: PHPUnit tests in `tests/Ui/` (testsuite `ui`, library `playwright-php/playwright`), headless Chromium against a `php -S` that each test class starts itself: `vendor/bin/phpunit --testsuite ui` (about 150 tests, about 2.5 min). Plain `vendor/bin/phpunit` runs only the API suite. Run `vendor/bin/playwright-install chromium firefox` once (Node 20+ is needed for the Playwright bridge); one double-click test also runs in Firefox. Fixtures use PDO (`Db`, `Folder`, `Note`, `User` in `tests/Ui/`). The library has no download API, so an init script records client-side downloads; `waitForFunction` is replaced by polling `evaluate()` because the CSP blocks eval.
 - Not covered: the native `beforeunload` tab-close warning, and the F2 shortcut.
-- Project rules (in `AGENTS.md`): test-driven development, a feature branch per feature, tests at API and UI level, the `tester` subagent writes and runs tests.
+- Never run the two suites at the same time (they share `notebook_test`). Strategy: `adr/0006-test-strategy.md`; pitfalls: `development.md`.
 
 ## Known gaps
 - Moving items by touch or keyboard is not supported. Hovering a collapsed folder while dragging does not expand it.
 - The Content Security Policy allows inline styles (CodeMirror injects them). A nonce would tighten it.
 - Drafts stay in `localStorage` as plaintext after a session expires or a logout in another tab.
 - The conflict dialog can't show the server version next to yours.
-- Development defaults: the MySQL credentials are `notebook/notebook`, there is no HTTPS or production web server setup, and `Secure` cookies only work behind HTTPS. Fix all of these before any deployment.
+- Development defaults: the MySQL credentials are `notebook/notebook` and there is no production web server setup. See `deployment.md`.
+- No password-change page and no password policy beyond "not empty".
 - The old Django data was not migrated, and the old database file has been deleted.

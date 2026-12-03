@@ -1,5 +1,8 @@
 # Double-click on folder does not expand/collapse
 
+> Status: done. Written against the Django version of the app, so the file paths below (`notes/static/notes/app.js`, `notes/test_ui.py`, ...) refer to the old code. Today the frontend is in `public/static/notes/js/` and the UI tests in `tests/Ui/`.
+
+
 Type: bug
 Priority: not stated (normal; follow-up to folder-toggle-chevron-only)
 

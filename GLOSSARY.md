@@ -5,3 +5,11 @@
 - **Top-level items**: the selected items that are not inside another selected folder. Move and delete act on these, because a folder carries its contents.
 - **Move**: changing a note's folder or a folder's parent by drag and drop. A move is not an edit: a note's `updated_at` stays the same.
 - **Drop target**: a folder row, or the empty space below the tree (the top level).
+- **Draft**: unsaved title and body of a note, autosaved in the browser's `localStorage`, with the server version it started from. Offered for restore when the note is opened again. See `docs/adr/0007-client-side-data.md`.
+- **View state**: the open note, the selection with its anchor and the expanded folders, kept in `sessionStorage` so a reload restores them. Per tab.
+- **Conflict**: a note save (`PUT`) whose `updated_at` differs from the server's. The API answers 409 with the server's note; `force: true` overwrites.
+- **Owner / ownership**: every folder and note belongs to one user. Queries are scoped to the owner, and another user's item looks like a missing one (404).
+- **Anonymous session**: a session without a user, created for the login form's CSRF token. It expires after 60 minutes.
+- **Per-user lock**: `SELECT ... FOR UPDATE` on the user's row, taken inside a transaction by operations that read the folder tree and then write (create folder, move, delete).
+- **Level-by-level deletion**: deleting folders from the deepest level up, because MySQL stops foreign key cascades after 15 levels.
+- **Hooks**: `hooks.renderTree()` and `hooks.loadTree()` in the frontend's `state.js`, set by `main.js`, so low-level modules can trigger work in higher ones without circular imports.
