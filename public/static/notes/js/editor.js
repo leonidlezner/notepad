@@ -2,6 +2,7 @@ import { el, state, flags, hooks } from './state.js';
 import { api, setStatus } from './api.js';
 import { readDraft, writeDraft, removeDraft } from './drafts.js';
 import { renderMarkdown } from './markdown.js';
+import { viewMode } from './view-mode.js';
 import { initScrollSync, previewRendered, resetScroll } from './scroll-sync.js';
 
 let autosaveTimer = null;
@@ -55,7 +56,8 @@ export function refreshControls() {
   const dirty = isDirty();
   el.save.disabled = !dirty;
   el.download.disabled = !state.current;
-  el.syncScroll.disabled = !state.current;
+  el.syncScroll.disabled = !state.current || viewMode() !== 'split';
+  for (const button of [el.viewEditor, el.viewSplit, el.viewPreview]) button.disabled = !state.current;
   const only = state.selection.size === 1 ? [...state.selection.values()][0] : null;
   el.rename.disabled = !(only && only.type === 'folder');
   el.del.disabled = state.selection.size === 0;
