@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Notebook\Tests;
 
-use Notebook\Tree;
+use Notebook\FolderGraph;
 
 /** Depth cap (64 levels, top-level folder = 1), cycle rules on deep chains, through POST /api/move/. */
 final class DeepTreeApiTest extends BulkApiTestCase
@@ -17,7 +17,7 @@ final class DeepTreeApiTest extends BulkApiTestCase
 
     public function testMaxDepthConstantIs64(): void
     {
-        $this->assertSame(64, Tree::MAX_DEPTH);
+        $this->assertSame(64, FolderGraph::MAX_DEPTH);
     }
 
     public function testMoveToTargetResultingInDepth64IsOk(): void

@@ -6,7 +6,13 @@ Scope: local development only (`php -S`, MySQL in Docker). Production setup, HTT
 
 ## Layout
 - `public/`: web root. `index.php` is the front controller, `router.php` is the router script for `php -S` (serves files under `static/` directly). `static/notes/` holds `app.js` (all frontend logic, vanilla JS in one IIFE), `style.css` and `vendor/` (`marked.min.js`, `purify.min.js`, `codemirror.bundle.js`; vendored, no CDN, no build step).
-- `src/` (namespace `Notebook\`): `App` (routes, security headers, `authenticate()`, CSRF check), `Router`, `Request`, `Response`, `Config` (`.env` plus environment), `Database` (PDO), `Migrator`, `Sessions`, `UserRepository`, `AuthController` (login, logout, rate limit), `ApiController` (JSON API), `Tree` (queries), `Uuid`, `View`.
+- `src/` (namespace `Notebook\`), grouped by role:
+  - HTTP plumbing: `App` (wires everything and handles requests), `Router`, `Request`, `Response`, `SecurityHeaders`, `View`.
+  - Auth: `Auth` (session login and CSRF check), `Sessions`, `UserRepository`, `Username`, `AuthController` (login, logout, rate limit), `PageController` (the notebook page).
+  - API: `ApiGuard` wraps every JSON route (401, 403, 405, and `ValidationFailed` and `NotFound` become 400 and 404). One controller per area: `TreeController`, `FolderController`, `NoteController`, `BulkController` (move and delete). `Input` validates request data, `Presenter` shapes the JSON.
+  - Tree rules: `FolderGraph` (pure, in memory: depth, ancestors, descendants, cycle and depth checks) and `BulkSelection` (which selected items really act). They need no database and are unit tested directly.
+  - Data access: `FolderRepository`, `NoteRepository` (every query is owner-scoped; `ChunkedIds` splits long `IN` lists), `Database` (`connect`, `transaction`), `Migrator`, `Config`, `Uuid`.
+  - To add an API area: write a controller with a `register(Router, ApiGuard)` method, add it in `App::registerApi()`, put new queries in a repository and new rules in a pure class like `FolderGraph`.
 - `templates/`: `index.php` (the page) and `login.php`. Output is escaped with `View::e()`.
 - `migrations/*.sql`: the schema, applied in file order by `php bin/migrate.php` (`--test` for the test database).
 - `bin/`: `create-user.php`, `set-password.php`, `delete-user.php`, `migrate.php`.
@@ -20,10 +26,10 @@ Tables (InnoDB, utf8mb4): `users`, `folders`, `notes`, `sessions`, `login_attemp
 - `folders`: UUID `id` (`CHAR(36)`, v4 made in PHP), `owner_id`, optional `parent_id` (nested), `name` (max 255), `created_at`.
 - `notes`: UUID `id`, `owner_id`, optional `folder_id` (null means top level), `title` (max 255, default "Untitled"), `body` (`LONGTEXT`), `created_at`, `updated_at` (`DATETIME(6)`, UTC).
 - Foreign keys cascade: deleting a user removes everything of theirs, deleting a folder removes its subfolders and notes.
-- Ownership, the cycle check and the depth cap are enforced in PHP (`ApiController`), not by the database.
+- Ownership, the cycle check and the depth cap are enforced in PHP (`FolderGraph`, `BulkSelection` and the controllers), not by the database.
 - Items sort by name or title, then creation time.
 - Folder creation, `/api/move/` and `/api/delete/` take a per-user lock (`SELECT ... FOR UPDATE` on the user row) inside their transaction, so two concurrent requests can't both pass the cycle or depth check. `app.js` also guards `ancestorsOf` and `descendantFolderIds` against cycles.
-- Folders can be nested at most 64 levels deep (`Tree::MAX_DEPTH`); a deeper create or move gives 400. `/api/move/` checks cycles and depth in memory and moves with bulk `UPDATE`s, so its cost doesn't grow with depth.
+- Folders can be nested at most 64 levels deep (`FolderGraph::MAX_DEPTH`); a deeper create or move gives 400. `/api/move/` checks cycles and depth in memory and moves with bulk `UPDATE`s, so its cost doesn't grow with depth.
 - `updated_at` is returned as ISO 8601 with microseconds and `+00:00`. The conflict check compares that exact string.
 
 ## Pages and API
