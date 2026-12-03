@@ -32,7 +32,18 @@ final class App
         $this->router->add('POST', '/accounts/login/', $auth->login(...));
         $this->router->add('POST', '/accounts/logout/', $auth->logout(...));
         $this->router->add('GET', '/', (new PageController($this->sessions, $this->users))->index(...));
-        (new ApiController($this))->register($this->router);
+        $this->registerApi();
+    }
+
+    private function registerApi(): void
+    {
+        $guard = new ApiGuard($this->auth);
+        $folders = new FolderRepository($this->pdo);
+        $notes = new NoteRepository($this->pdo);
+        (new TreeController($folders, $notes))->register($this->router, $guard);
+        (new FolderController($this->pdo, $folders, $notes, $this->users))->register($this->router, $guard);
+        (new NoteController($folders, $notes))->register($this->router, $guard);
+        (new BulkController($this->pdo, $folders, $notes, $this->users))->register($this->router, $guard);
     }
 
     public function sessions(): Sessions
