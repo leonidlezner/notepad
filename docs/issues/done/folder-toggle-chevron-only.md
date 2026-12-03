@@ -1,5 +1,8 @@
 # Folder toggles only via chevron (and double-click)
 
+> Status: done. Written against the Django version of the app, so the file paths below (`notes/static/notes/app.js`, `notes/test_ui.py`, ...) refer to the old code. Today the frontend is in `public/static/notes/js/` and the UI tests in `tests/Ui/`.
+
+
 Type: change
 Priority: not stated (normal)
 

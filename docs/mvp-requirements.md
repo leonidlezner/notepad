@@ -1,9 +1,11 @@
+> Historical: the original requirements of the first version. The app has changed since (for example, items can now be moved). The current state is in `project-overview.md`.
+
 # Notebook MVP requirements
 
-A Django notebook app with a VS Code-style UI.
+A notebook app with a VS Code-style UI.
 
 ## Accounts
-- Django's built-in auth. Accounts are created by an admin. There is no signup page.
+- Login with username and password. Accounts are created by an admin. There is no signup page.
 - Everything requires login. Each user sees only their own notes and folders.
 
 ## Data
@@ -34,5 +36,5 @@ A Django notebook app with a VS Code-style UI.
 - Logout deletes that user's drafts, and warns first if unsaved drafts exist.
 
 ## Tech
-- Django templates, vanilla JS and JSON endpoints, with no build step.
-- Runs locally only, on SQLite. Deployment and production settings are out of scope.
+- Server-rendered pages, vanilla JS and JSON endpoints, with no build step.
+- Runs locally only. Deployment and production settings are out of scope.
