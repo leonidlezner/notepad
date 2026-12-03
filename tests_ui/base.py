@@ -79,7 +79,7 @@ class PhpServer:
     def start(self, timeout=15):
         log_fd, self.log_path = tempfile.mkstemp(prefix='php-server-', suffix='.log')
         self.process = subprocess.Popen(
-            [php_bin(), '-S', f'127.0.0.1:{self.port}', '-t', PUBLIC_DIR, ROUTER],
+            [php_bin(), '-c', os.path.join(PROJECT_ROOT, 'php-dev.ini'), '-S', f'127.0.0.1:{self.port}', '-t', PUBLIC_DIR, ROUTER],
             cwd=PROJECT_ROOT,
             env=php_env(),
             stdout=log_fd,

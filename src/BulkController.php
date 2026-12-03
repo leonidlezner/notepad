@@ -57,7 +57,9 @@ final class BulkController
             $graph = FolderGraph::fromParents($this->folders->parents($owner));
             $selection = BulkSelection::resolve($graph, $this->notes->byIds($owner, $noteIds), $folderIds, $noteIds);
             $this->notes->delete($owner, array_keys($selection->notes));
-            $this->folders->delete($owner, $selection->folders);
+            foreach ($graph->deletionLevels($selection->folders) as $level) {
+                $this->folders->delete($owner, $level);
+            }
             return $selection;
         });
         return Response::json(['deleted' => ['folders' => count($selection->folders), 'notes' => count($selection->notes)]]);

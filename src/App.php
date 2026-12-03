@@ -9,6 +9,9 @@ use Throwable;
 
 final class App
 {
+    /** Matches post_max_size: PHP silently drops bigger bodies, so they are refused up front. */
+    private const MAX_BODY_BYTES = 2 * 1024 * 1024;
+
     private Router $router;
 
     /** @param array<string, string> $config */
@@ -91,6 +94,13 @@ final class App
     public function handle(Request $request): Response
     {
         try {
+            if ((int) $request->header('Content-Length') > self::MAX_BODY_BYTES) {
+                return SecurityHeaders::apply(
+                    str_starts_with($request->path(), '/api/')
+                        ? Response::json(['error' => 'request too large'], 413)
+                        : new Response(413, 'Request too large', ['Content-Type' => 'text/plain; charset=utf-8'])
+                );
+            }
             $response = $this->router->dispatch($request);
             if ($response->status() === 404 && !str_starts_with($request->path(), '/api/')) {
                 $response = new Response(404, 'Not found', ['Content-Type' => 'text/plain; charset=utf-8']);

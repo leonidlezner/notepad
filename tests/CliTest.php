@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Notebook\Tests;
 
 use Notebook\UserRepository;
+use Notebook\Uuid;
 
 final class CliTest extends AppTestCase
 {
@@ -166,5 +167,26 @@ final class CliTest extends AppTestCase
 
         $this->assertSame(1, $result['exit']);
         $this->assertNotSame('', trim($result['stderr']));
+    }
+
+    public function testDeleteUserWithThirtyDeepChainExitsZeroAndRemovesData(): void
+    {
+        $user = $this->createUser('alice', 'secret-pass');
+        $parent = null;
+        for ($i = 0; $i < 30; $i++) {
+            $id = Uuid::v4();
+            $this->pdo->prepare('INSERT INTO folders (id, owner_id, parent_id, name) VALUES (?, ?, ?, ?)')
+                ->execute([$id, $user['id'], $parent, "Level$i"]);
+            $this->pdo->prepare('INSERT INTO notes (id, owner_id, folder_id, title, body) VALUES (?, ?, ?, ?, ?)')
+                ->execute([Uuid::v4(), $user['id'], $id, "Note$i", '']);
+            $parent = $id;
+        }
+
+        $result = $this->runScript('delete-user.php', ['alice', '--yes']);
+
+        $this->assertSame(0, $result['exit'], $result['stderr']);
+        $this->assertFalse($this->userExists('alice'));
+        $this->assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM folders')->fetchColumn());
+        $this->assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM notes')->fetchColumn());
     }
 }

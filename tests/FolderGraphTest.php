@@ -301,4 +301,122 @@ final class FolderGraphTest extends TestCase
         $this->expectException(ValidationFailed::class);
         $graph->checkMove(['x', 'y'], ['x', 'y'], 't62');
     }
+
+    /**
+     * Compares levels order-insensitively inside each level, but keeps the level order (deepest first) exact.
+     *
+     * @param list<list<string>> $expected
+     * @param list<list<string>> $actual
+     */
+    private function assertLevels(array $expected, array $actual): void
+    {
+        $normalize = fn (array $levels): array => array_map(function (array $level): array {
+            sort($level);
+            return $level;
+        }, $levels);
+        $this->assertSame($normalize($expected), $normalize($actual));
+    }
+
+    public function testDeletionLevelsOfChainIsDeepestFirstOneIdPerLevel(): void
+    {
+        $graph = FolderGraph::fromParents($this->chain(4));
+
+        $this->assertLevels([['c4'], ['c3'], ['c2'], ['c1']], $graph->deletionLevels(['c1']));
+    }
+
+    public function testDeletionLevelsOfChainFromMiddleKeepsAncestorsOut(): void
+    {
+        $graph = FolderGraph::fromParents($this->chain(4));
+
+        $this->assertLevels([['c4'], ['c3'], ['c2']], $graph->deletionLevels(['c2']));
+    }
+
+    public function testDeletionLevelsGroupsSiblingsOfTheSameDepthInOneList(): void
+    {
+        // r -> x -> x1, r -> y, unrelated u (not a descendant of r)
+        $graph = FolderGraph::fromParents([
+            'r' => null,
+            'x' => 'r',
+            'x1' => 'x',
+            'y' => 'r',
+            'u' => null,
+        ]);
+
+        $this->assertLevels([['x1'], ['x', 'y'], ['r']], $graph->deletionLevels(['r']));
+    }
+
+    public function testDeletionLevelsOfTwoRootsKeepsEachDepthInOneList(): void
+    {
+        $graph = FolderGraph::fromParents([
+            'r1' => null,
+            'a1' => 'r1',
+            'a2' => 'a1',
+            'r2' => null,
+            'b1' => 'r2',
+        ]);
+
+        $this->assertLevels([['a2'], ['a1', 'b1'], ['r1', 'r2']], $graph->deletionLevels(['r1', 'r2']));
+    }
+
+    public function testDeletionLevelsExcludesUnrelatedFolders(): void
+    {
+        $graph = FolderGraph::fromParents([
+            'r' => null,
+            'r1' => 'r',
+            'other' => null,
+            'other1' => 'other',
+        ]);
+
+        $levels = $graph->deletionLevels(['r']);
+
+        $this->assertLevels([['r1'], ['r']], $levels);
+        $this->assertNotContains('other', array_merge(...$levels));
+        $this->assertNotContains('other1', array_merge(...$levels));
+    }
+
+    public function testDeletionLevelsWithOverlappingSelectionListsEachFolderOnce(): void
+    {
+        $graph = FolderGraph::fromParents($this->chain(3));
+
+        $this->assertLevels([['c3'], ['c2'], ['c1']], $graph->deletionLevels(['c1', 'c2', 'c3', 'c1']));
+        $this->assertLevels([['c3'], ['c2']], $graph->deletionLevels(['c2', 'c3']));
+    }
+
+    public function testDeletionLevelsIgnoresUnknownIds(): void
+    {
+        $graph = FolderGraph::fromParents($this->chain(2));
+
+        $this->assertLevels([['c2'], ['c1']], $graph->deletionLevels(['c1', 'nope']));
+        $this->assertSame([], $graph->deletionLevels(['nope']));
+    }
+
+    public function testDeletionLevelsOfEmptyInputIsEmpty(): void
+    {
+        $graph = FolderGraph::fromParents($this->chain(2));
+
+        $this->assertSame([], $graph->deletionLevels([]));
+    }
+
+    public function testDeletionLevelsOfSixtyFourDeepChainHasSixtyFourLevels(): void
+    {
+        $graph = FolderGraph::fromParents($this->chain(64));
+
+        $levels = $graph->deletionLevels(['c1']);
+
+        $this->assertCount(64, $levels);
+        $this->assertSame(['c64'], $levels[0]);
+        $this->assertSame(['c1'], $levels[63]);
+    }
+
+    public function testDeletionLevelsOnCyclicDataTerminatesAndListsEachFolderOnce(): void
+    {
+        // a -> b -> a is a cycle with no top-level folder; c hangs below b.
+        $graph = FolderGraph::fromParents(['a' => 'b', 'b' => 'a', 'c' => 'b']);
+
+        $levels = $graph->deletionLevels(['a']);
+
+        $flat = array_merge(...$levels);
+        sort($flat);
+        $this->assertSame(['a', 'b', 'c'], $flat);
+    }
 }

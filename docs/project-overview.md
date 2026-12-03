@@ -2,7 +2,7 @@
 
 A private, multi-user notebook built with plain PHP 8.4 (no framework) and MySQL 8. The UI looks like VS Code: a tree of folders and notes on the left, one editor on the right. This file describes what exists today. The original requirements are in `docs/mvp-requirements.md`. Bug and change briefs are in `docs/issues/`, decisions in `docs/adr/`, terms in `GLOSSARY.md`.
 
-Scope: local development only (`php -S`, MySQL in Docker). Production setup, HTTPS and deployment are not done.
+Scope: local development only (`php -c php-dev.ini -S`, MySQL in Docker). Production setup, HTTPS and deployment are not done.
 
 ## Layout
 - `public/`: web root. `index.php` is the front controller, `router.php` is the router script for `php -S` (serves files under `static/` directly). `static/notes/` holds `js/` (the frontend as native ES modules, entry point `js/main.js`, see "Frontend behavior"), `style.css` and `vendor/` (`marked.min.js`, `purify.min.js`, `codemirror.bundle.js`; vendored, no CDN, no build step).
@@ -55,6 +55,7 @@ Rules:
 - **Usernames:** after trimming they must be valid UTF-8, 1 to 150 characters, with no control, zero-width or other invisible characters (`Username::normalize`). MySQL's collation ignores such characters when comparing, so lookalike names are refused at creation and never log in.
 - **Login rate limit:** 5 failed logins per username and IP in 15 minutes give 429 until the window passes. A success clears the count. Names that break the username rule count as failures too, under a hashed key (`invalid:` plus SHA-256), so they can't dodge the limit or lock out a real account.
 - **Accounts:** created on the command line (`bin/create-user.php`). There is no signup page, web admin or password reset. Passwords use Argon2id (bcrypt as a fallback). A login for an unknown name is checked against a fixed dummy hash (`UserRepository::DUMMY_HASH`), so it takes as long as a wrong password for a real user. Regenerate that constant if the hash algorithm or its cost changes.
+- **Errors and limits:** `index.php` hides PHP errors and answers a failed startup (for example the database is down) with a plain 500 that still has the security headers. A request with `Content-Length` over 2 MiB gets 413. Run `php` with `-c php-dev.ini`, otherwise PHP prints its startup warning for oversized bodies before any code can run. Deleting folders (single, bulk or a whole user) goes level by level, deepest first, because MySQL stops foreign key cascades after 15 levels.
 - **Headers:** every response carries `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` and a Content Security Policy (`script-src 'self'`, inline styles allowed for CodeMirror).
 
 ## Frontend behavior (`public/static/notes/js/`)

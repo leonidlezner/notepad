@@ -2,7 +2,7 @@
 
 - Plain PHP 8.4 application (no framework) with MySQL 8. Web root is `public/`, code is in `src/` (namespace `Notebook\`, PSR-4), templates in `templates/`, SQL schema in `migrations/`, CLI scripts in `bin/`. Composer is only used for the autoloader and PHPUnit (dev).
 - Start MySQL with `docker compose up -d` (port 3307; databases `notebook` and `notebook_test`). Copy `.env.example` to `.env` once, then `php bin/migrate.php`.
-- Run the app with `php -S localhost:8000 -t public public/router.php`.
+- Run the app with `php -c php-dev.ini -S localhost:8000 -t public public/router.php`. `php-dev.ini` keeps PHP errors out of responses.
 - Users are managed on the command line: `php bin/create-user.php <name>`, `bin/set-password.php`, `bin/delete-user.php`. There is no signup and no web admin.
 - Don't use PHP frameworks. Use PDO prepared statements only, `declare(strict_types=1)`, and escape template output with `View::e()`.
 - The old Django version was removed (see `docs/adr/0002-rewrite-backend-in-php.md`). The only Python left is the UI test project in `tests_ui/`.

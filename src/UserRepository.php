@@ -104,6 +104,17 @@ final class UserRepository
 
     public function delete(int $id): void
     {
+        // Remove folders leaf first: MySQL stops foreign key cascades after 15 levels, so a deep tree can't go in one go.
+        $leaves = $this->pdo->prepare(
+            'DELETE f FROM folders f WHERE f.owner_id = ? AND NOT EXISTS '
+            . '(SELECT 1 FROM (SELECT parent_id FROM folders WHERE owner_id = ?) c WHERE c.parent_id = f.id)'
+        );
+        for ($round = 0; $round <= FolderGraph::MAX_DEPTH; $round++) {
+            $leaves->execute([$id, $id]);
+            if ($leaves->rowCount() === 0) {
+                break;
+            }
+        }
         $this->pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$id]);
     }
 
