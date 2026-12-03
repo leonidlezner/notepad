@@ -1,0 +1,208 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Notebook\Tests\Ui;
+
+use PHPUnit\Framework\TestCase;
+use Playwright\Browser\BrowserContextInterface;
+use Playwright\Browser\BrowserInterface;
+use Playwright\Locator\LocatorInterface;
+use Playwright\PlaywrightClient;
+use Playwright\PlaywrightFactory;
+
+/**
+ * Base class of the Playwright UI tests.
+ *
+ * Starts one `php -S` server (public/router.php) and one browser per test class, against the MySQL
+ * test database. Before each test it empties the tables, creates the user alice (password "pw") and
+ * opens a fresh browser context with one page.
+ *
+ * Dialogs are recorded in $dialogs as [type, message]. confirm() is accepted unless $dialogAccept is
+ * false, prompt() is answered with $promptAnswer, beforeunload is always accepted.
+ */
+abstract class UiTestCase extends TestCase
+{
+    protected static string $browserName = 'chromium';
+
+    protected static PhpServer $server;
+    protected static string $baseUrl;
+
+    private static ?PlaywrightClient $client = null;
+    private static ?BrowserInterface $browser = null;
+
+    protected User $user;
+    protected BrowserContextInterface $context;
+    protected UiPage $page;
+
+    /** @var list<array{0: string, 1: string}> */
+    protected array $dialogs = [];
+    protected bool $dialogAccept = true;
+    protected string $promptAnswer = '';
+
+    /** Records client-side downloads (the library has no download API): see downloadText() in DownloadUiTest. */
+    private const DOWNLOAD_SHIM = <<<'JS'
+    (() => {
+      window.__downloads = [];
+      const blobs = new Map();
+      const createObjectURL = URL.createObjectURL.bind(URL);
+      URL.createObjectURL = (blob) => {
+        const url = createObjectURL(blob);
+        blobs.set(url, blob);
+        return url;
+      };
+      const click = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function () {
+        if (this.download) {
+          const name = this.download;
+          const blob = blobs.get(this.href);
+          blob.text().then((text) => window.__downloads.push({ name, text }));
+          return;
+        }
+        return click.call(this);
+      };
+    })();
+    JS;
+
+    public static function setUpBeforeClass(): void
+    {
+        parent::setUpBeforeClass();
+        Db::pdo();
+        self::$server = new PhpServer();
+        self::$server->start();
+        self::$baseUrl = self::$server->url;
+        try {
+            self::$client ??= PlaywrightFactory::create();
+            $builder = static::$browserName === 'firefox' ? self::$client->firefox() : self::$client->chromium();
+            self::$browser = $builder->withHeadless(true)->launch();
+        } catch (\Throwable $e) {
+            self::$server->stop();
+            throw $e;
+        }
+    }
+
+    public static function tearDownAfterClass(): void
+    {
+        try {
+            self::$browser?->close();
+        } finally {
+            self::$browser = null;
+            self::$server->stop();
+        }
+        parent::tearDownAfterClass();
+    }
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Db::truncateAll();
+        $this->user = User::create('alice', 'pw');
+        $this->dialogs = [];
+        $this->dialogAccept = true;
+        $this->promptAnswer = '';
+
+        $this->context = self::$browser->newContext();
+        $this->context->addInitScript(self::DOWNLOAD_SHIM);
+        $raw = $this->context->newPage();
+        $raw->setDefaultTimeout(10000);
+        $raw->events()->onDialog(function ($dialog): void {
+            $this->dialogs[] = [$dialog->type(), $dialog->message()];
+            if ($dialog->type() === 'prompt') {
+                $dialog->accept($this->promptAnswer);
+            } elseif ($this->dialogAccept || $dialog->type() === 'beforeunload') {
+                $dialog->accept();
+            } else {
+                $dialog->dismiss();
+            }
+        });
+        $this->page = new UiPage($raw);
+    }
+
+    protected function tearDown(): void
+    {
+        try {
+            $this->context->close();
+        } catch (\Throwable) {
+        }
+        parent::tearDown();
+    }
+
+    /** Cmd on macOS, Ctrl elsewhere. */
+    protected static function mod(): string
+    {
+        return PHP_OS_FAMILY === 'Darwin' ? 'Meta' : 'Control';
+    }
+
+    protected function login(string $username = 'alice', string $password = 'pw'): void
+    {
+        $this->page->goto(self::$baseUrl . '/accounts/login/');
+        $this->page->fill('#id_username', $username);
+        $this->page->fill('#id_password', $password);
+        $this->page->click('button[type=submit]');
+    }
+
+    protected function openApp(): void
+    {
+        $this->login();
+        // #tree exists before the JS fetches the notes, so wait for the rendered tree:
+        // either a row or the "No notes yet." hint.
+        $this->page->waitForSelector('#tree .row, #tree .empty-tree');
+    }
+
+    protected function row(string $text): LocatorInterface
+    {
+        return $this->page->locator('#tree .row')->filter(['hasText' => $text]);
+    }
+
+    protected function bodyText(): string
+    {
+        return $this->page->evaluate(
+            "() => [...document.querySelectorAll('#body .cm-line')].map(l => l.textContent).join('\\n')"
+        );
+    }
+
+    protected function statusText(): string
+    {
+        return $this->page->locator('#status')->innerText();
+    }
+
+    /** @return list<string> */
+    protected function draftKeys(): array
+    {
+        return $this->page->evaluate(
+            "() => Object.keys(localStorage).filter(k => k.startsWith('notebook:'))"
+        );
+    }
+
+    protected function waitForDraft(): void
+    {
+        $this->page->waitForFunction('Object.keys(localStorage).some(k => k.startsWith("notebook:"))');
+    }
+
+    protected function isSelected(string $text): bool
+    {
+        return $this->hasClass($this->row($text), 'selected');
+    }
+
+    protected function hasClass(LocatorInterface $locator, string $class): bool
+    {
+        return in_array($class, preg_split('/\s+/', trim((string) $locator->getAttribute('class'))), true);
+    }
+
+    /** @return list<string> */
+    protected function dialogTypes(): array
+    {
+        return array_column($this->dialogs, 0);
+    }
+
+    protected function lastDialogMessage(): string
+    {
+        return $this->dialogs[array_key_last($this->dialogs)][1];
+    }
+
+    /** @param array{x: float, y: float, width: float, height: float}|null $box */
+    protected function center(?array $box): array
+    {
+        return [$box['x'] + $box['width'] / 2, $box['y'] + $box['height'] / 2];
+    }
+}

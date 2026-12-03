@@ -5,7 +5,7 @@
 - Run the app with `php -c php-dev.ini -S localhost:8000 -t public public/router.php`. `php-dev.ini` keeps PHP errors out of responses.
 - Users are managed on the command line: `php bin/create-user.php <name>`, `bin/set-password.php`, `bin/delete-user.php`. There is no signup and no web admin.
 - Don't use PHP frameworks. Use PDO prepared statements only, `declare(strict_types=1)`, and escape template output with `View::e()`.
-- The old Django version was removed (see `docs/adr/0002-rewrite-backend-in-php.md`). The only Python left is the UI test project in `tests_ui/`.
+- The old Django version was removed (see `docs/adr/0002-rewrite-backend-in-php.md`).
 
 ## Grilling
 
@@ -20,7 +20,7 @@
 - Adopt test driven development
 - Test the functionality on API level and UI level
 - API tests are PHPUnit tests in `tests/` and run in-process against the `notebook_test` database. Run them with `vendor/bin/phpunit --no-coverage` (about 2 minutes; install with `composer install`). Run one class with `vendor/bin/phpunit --filter <Class>`.
-- UI tests are Python Playwright tests in `tests_ui/` (a separate uv project). They start `php -S` themselves and fill the test database through `tests_ui/db.py`. Run them from `tests_ui/` with `uv run python -m unittest discover -s . -p "test_*.py"` (about 2 minutes). Run `uv run playwright install chromium firefox` once on a new machine. They are meant to be rewritten in PHP later.
+- UI tests are PHPUnit tests in `tests/Ui/` (namespace `Notebook\Tests\Ui`, a separate `ui` testsuite using the `playwright-php/playwright` library). They start `php -S` themselves (one per test class) and fill the test database through PDO fixtures (`tests/Ui/Db.php`, `Folder.php`, `Note.php`). Run them with `vendor/bin/phpunit --testsuite ui` (about 2 minutes); one class: `--filter <Class>`. Plain `vendor/bin/phpunit` runs only the API suite. Run `vendor/bin/playwright-install chromium firefox` once on a new machine; the Playwright bridge needs Node 20+.
 - Use the tester subagent for writing and running tests
 
 ## External libs

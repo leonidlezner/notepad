@@ -9,7 +9,8 @@
     "ext-mbstring": "*"
   },
   "require-dev": {
-    "phpunit/phpunit": "^12.0"
+    "phpunit/phpunit": "^12.0",
+    "playwright-php/playwright": "^1.6"
   },
   "autoload": {
     "psr-4": { "Notebook\\": "src/" }

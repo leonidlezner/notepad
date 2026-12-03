@@ -18,7 +18,7 @@ Scope: local development only (`php -c php-dev.ini -S`, MySQL in Docker). Produc
 - `bin/`: `create-user.php`, `set-password.php`, `delete-user.php`, `migrate.php`.
 - `docker-compose.yml` + `docker/mysql-init/`: MySQL 8.4 on `127.0.0.1:3307` with databases `notebook` and `notebook_test`. Configuration is in `.env` (see `.env.example`).
 - `tools/codemirror/`: source of the CodeMirror bundle. Rebuild with `cd tools/codemirror && npm ci && npm run build` (needs Node). The output `public/static/notes/vendor/codemirror.bundle.js` is committed.
-- `tests/`: PHPUnit API tests. `tests_ui/`: Python Playwright UI tests (own uv project).
+- `tests/`: PHPUnit API tests. `tests/Ui/`: PHPUnit + Playwright UI tests (testsuite `ui`).
 - `.opencode/agents/`: project agents `security` (read-only reviewer on Claude Opus), `issue-manager` (interviews the user, writes briefs to `docs/issues/`) and `tester`.
 
 ## Data model
@@ -82,7 +82,7 @@ Rules:
 
 ## Tests
 - API: PHPUnit in `tests/`, in-process against `notebook_test`: `vendor/bin/phpunit --no-coverage` (about 250 tests, about 2 min). Install with `composer install` after `docker compose up -d`.
-- UI: Python Playwright in `tests_ui/` (own uv project), headless Chromium against a `php -S` the tests start themselves: `uv run python -m unittest discover -s . -p "test_*.py"` from `tests_ui/` (112 tests, about 2 min). Run `uv run playwright install chromium firefox` once; one double-click test also runs in Firefox. They are to be rewritten in PHP later.
+- UI: PHPUnit tests in `tests/Ui/` (testsuite `ui`, library `playwright-php/playwright`), headless Chromium against a `php -S` that each test class starts itself: `vendor/bin/phpunit --testsuite ui` (119 tests, about 2 min). Plain `vendor/bin/phpunit` runs only the API suite. Run `vendor/bin/playwright-install chromium firefox` once (Node 20+ is needed for the Playwright bridge); one double-click test also runs in Firefox. Fixtures use PDO (`Db`, `Folder`, `Note`, `User` in `tests/Ui/`). The library has no download API, so an init script records client-side downloads; `waitForFunction` is replaced by polling `evaluate()` because the CSP blocks eval.
 - Not covered: the native `beforeunload` tab-close warning, and the F2 shortcut.
 - Project rules (in `AGENTS.md`): test-driven development, a feature branch per feature, tests at API and UI level, the `tester` subagent writes and runs tests.
 
