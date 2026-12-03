@@ -13,7 +13,7 @@ Scope: local development only (`php -c php-dev.ini -S`, MySQL in Docker). Produc
   - Tree rules: `FolderGraph` (pure, in memory: depth, ancestors, descendants, cycle and depth checks) and `BulkSelection` (which selected items really act). They need no database and are unit tested directly.
   - Data access: `FolderRepository`, `NoteRepository` (every query is owner-scoped; `ChunkedIds` splits long `IN` lists), `Database` (`connect`, `transaction`), `Migrator`, `Config`, `Uuid`.
   - To add an API area: write a controller with a `register(Router, ApiGuard)` method, add it in `App::registerApi()`, put new queries in a repository and new rules in a pure class like `FolderGraph`.
-- `templates/`: `index.php` (the page) and `login.php`. Output is escaped with `View::e()`.
+- `templates/`: `index.php` (the page) and `login.php` (a dark card using the same `style.css` as the app; its rules are at the end of that file, under `/* Login page */`). Output is escaped with `View::e()`.
 - `migrations/*.sql`: the schema, applied in file order by `php bin/migrate.php` (`--test` for the test database).
 - `bin/`: `create-user.php`, `set-password.php`, `delete-user.php`, `migrate.php`.
 - `docker-compose.yml` + `docker/mysql-init/`: MySQL 8.4 on `127.0.0.1:3307` with databases `notebook` and `notebook_test`. Configuration is in `.env` (see `.env.example`).
