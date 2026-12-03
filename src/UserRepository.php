@@ -17,10 +17,8 @@ final class UserRepository
     /** @return array<string, mixed> */
     public function create(string $username, string $password): array
     {
-        $username = trim($username);
-        if ($username === '' || mb_strlen($username) > 150) {
-            throw new InvalidArgumentException('The username must be 1 to 150 characters long.');
-        }
+        $username = Username::normalize($username)
+            ?? throw new InvalidArgumentException('The username must be 1 to 150 characters long, valid text without control or invisible characters.');
         if ($password === '') {
             throw new InvalidArgumentException('The password must not be empty.');
         }
@@ -44,8 +42,12 @@ final class UserRepository
     /** @return array<string, mixed>|null */
     public function findByUsername(string $username): ?array
     {
+        $username = Username::normalize($username);
+        if ($username === null) {
+            return null;
+        }
         $stmt = $this->pdo->prepare('SELECT * FROM users WHERE username = ?');
-        $stmt->execute([trim($username)]);
+        $stmt->execute([$username]);
         $row = $stmt->fetch();
         return $row === false ? null : $row;
     }

@@ -28,14 +28,19 @@ final class AuthController
         if ($session === null || !hash_equals($session['csrf_token'], $form['csrf_token'] ?? '')) {
             return $this->forbidden();
         }
-        $username = trim($form['username'] ?? '');
-        $key = [mb_strtolower($username), (string) ($request->server()['REMOTE_ADDR'] ?? '')];
+        $rawUsername = $form['username'] ?? '';
+        $username = Username::normalize($rawUsername);
+        // Names that break the rule get a hashed key, so they fit the column and can't share a key with a real account.
+        $key = [
+            $username !== null ? mb_strtolower($username) : 'invalid:' . hash('sha256', $rawUsername),
+            (string) ($request->server()['REMOTE_ADDR'] ?? ''),
+        ];
         $next = $this->safeNext($form['next'] ?? '');
 
         if ($this->failureCount($key) >= self::MAX_FAILURES) {
             return $this->loginPage($request, 'Too many failed attempts. Please try again later.', $next, 429);
         }
-        $user = $this->app->users()->verify($username, $form['password'] ?? '');
+        $user = $this->app->users()->verify($rawUsername, $form['password'] ?? '');
         if ($user === null) {
             $this->pdo()->prepare('INSERT INTO login_attempts (username, ip) VALUES (?, ?)')->execute($key);
             return $this->loginPage($request, 'Please enter a correct username and password.', $next, 200);

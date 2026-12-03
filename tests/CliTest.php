@@ -100,6 +100,16 @@ final class CliTest extends AppTestCase
         $this->assertNotSame('', trim($result['stderr']));
     }
 
+    public function testCreateUserWithControlCharacterNameExitsWithOneAndCreatesNothing(): void
+    {
+        $result = $this->runScript('create-user.php', ["al\x01ice", '--password-stdin'], "secret-pass\n");
+
+        $this->assertSame(1, $result['exit']);
+        $this->assertNotSame('', trim($result['stderr']));
+        $count = (int) $this->pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
+        $this->assertSame(0, $count);
+    }
+
     public function testSetPasswordChangesPasswordAndDeletesSessions(): void
     {
         $app = $this->makeApp();
