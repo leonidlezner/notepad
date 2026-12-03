@@ -1,0 +1,33 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Notebook;
+
+/** The JSON shapes the API returns for database rows. */
+final class Presenter
+{
+    /** @return array<string, mixed> */
+    public static function folder(array $row): array
+    {
+        return ['id' => $row['id'], 'name' => $row['name'], 'parent' => $row['parent_id']];
+    }
+
+    /** @return array<string, mixed> */
+    public static function noteSummary(array $row): array
+    {
+        return ['id' => $row['id'], 'title' => $row['title'], 'folder' => $row['folder_id']];
+    }
+
+    /** @return array<string, mixed> */
+    public static function note(array $row): array
+    {
+        return self::noteSummary($row) + ['body' => $row['body'], 'updated_at' => self::timestamp($row['updated_at'])];
+    }
+
+    /** MySQL DATETIME(6) (UTC) to ISO 8601 with microseconds. The conflict check compares this exact string. */
+    public static function timestamp(string $dbValue): string
+    {
+        return str_replace(' ', 'T', $dbValue) . '+00:00';
+    }
+}

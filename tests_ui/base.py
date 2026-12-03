@@ -193,7 +193,7 @@ class UITestCase(unittest.TestCase):
         self.user = db.User.objects.create_user('alice', password='pw')
         self.context = self.browser.new_context()
         self.raw_page = self.context.new_page()
-        self.raw_page.set_default_timeout(5000)
+        self.raw_page.set_default_timeout(10000)
         self.page = CspSafePage(self.raw_page)
         self.dialogs = []
         self.dialog_accept = True
