@@ -170,13 +170,13 @@ abstract class UiTestCase extends TestCase
     protected function draftKeys(): array
     {
         return $this->page->evaluate(
-            "() => Object.keys(localStorage).filter(k => k.startsWith('notebook:'))"
+            "() => Object.keys(localStorage).filter(k => k.includes(':draft:'))"
         );
     }
 
     protected function waitForDraft(): void
     {
-        $this->page->waitForFunction('Object.keys(localStorage).some(k => k.startsWith("notebook:"))');
+        $this->page->waitForFunction('Object.keys(localStorage).some(k => k.includes(":draft:"))');
     }
 
     protected function isSelected(string $text): bool

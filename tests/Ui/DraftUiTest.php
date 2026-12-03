@@ -6,7 +6,7 @@ namespace Notebook\Tests\Ui;
 
 final class DraftUiTest extends UiTestCase
 {
-    private const NO_DRAFT_KEYS = "Object.keys(localStorage).filter(k => k.startsWith('notebook:')).length === 0";
+    private const NO_DRAFT_KEYS = "Object.keys(localStorage).filter(k => k.includes(':draft:')).length === 0";
 
     private function setDraft(string $key, int $savedAt = 9999999999999): void
     {
