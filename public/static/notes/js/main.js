@@ -1,6 +1,6 @@
 import { el, state, flags, hooks } from './state.js';
 import { api, setStatus } from './api.js';
-import { draftIds, removeDraft, removeOrphanDrafts } from './drafts.js';
+import { draftIds, liveDraftIds, removeDraft, removeOrphanDrafts } from './drafts.js';
 import { clearSelection } from './selection.js';
 import { refreshControls, onEdit, save, flushDraft, openNote, cancelAutosave } from './editor.js';
 import { downloadNote } from './download.js';
@@ -53,7 +53,7 @@ document.addEventListener('keydown', (event) => {
 window.addEventListener('beforeunload', (event) => {
   if (flags.loggingOut) return;
   flushDraft();
-  if (draftIds().length) {
+  if (liveDraftIds().length) {
     event.preventDefault();
     event.returnValue = '';
   }
@@ -62,7 +62,8 @@ window.addEventListener('beforeunload', (event) => {
 el.logout.addEventListener('submit', (event) => {
   flushDraft();
   const ids = draftIds();
-  if (ids.length && !confirm(`You have ${ids.length} unsaved draft(s) in this browser. They will be deleted when you log out.\n\nLog out anyway?`)) {
+  const live = liveDraftIds();
+  if (live.length && !confirm(`You have ${live.length} unsaved draft(s) in this browser. They will be deleted when you log out.\n\nLog out anyway?`)) {
     event.preventDefault();
     return;
   }

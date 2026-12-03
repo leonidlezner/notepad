@@ -1571,3 +1571,93 @@ class FolderCycleDataUITests(UITestCase):
 
         self.page.click('#btn-new-note')
         self.row('Untitled').wait_for()
+
+
+class FrontendRobustnessUITests(UITestCase):
+    BLOCK_SESSION_STORAGE = """
+    (() => {
+      const removeItem = Storage.prototype.removeItem;
+      const setItem = Storage.prototype.setItem;
+      Storage.prototype.removeItem = function (key) {
+        if (this === window.sessionStorage) throw new DOMException('blocked', 'SecurityError');
+        return removeItem.call(this, key);
+      };
+      Storage.prototype.setItem = function (key, value) {
+        if (this === window.sessionStorage) throw new DOMException('blocked', 'SecurityError');
+        return setItem.call(this, key, value);
+      };
+    })();
+    """
+
+    def orphan_key(self):
+        return f'notebook:{self.user.pk}:draft:{uuid.uuid4()}'
+
+    def set_draft(self, key, savedAt=9999999999999):
+        self.page.evaluate(
+            """([key, savedAt]) => localStorage.setItem(key, JSON.stringify(
+                {title: 'T', body: 'x', base: 'x', savedAt}))""",
+            [key, savedAt],
+        )
+
+    def dialog_types(self):
+        return [kind for kind, _ in self.dialogs]
+
+    def test_logout_completes_when_sessionstorage_is_blocked(self):
+        # Fails now: clearView() calls sessionStorage.removeItem unguarded, so the logout submit
+        # handler throws (pageerror). The form still submits, but the page reports an error.
+        self.context.add_init_script(self.BLOCK_SESSION_STORAGE)
+        Note.objects.create(owner=self.user, title='T')
+        errors = []
+        self.raw_page.on('pageerror', lambda exc: errors.append(str(exc)))
+        self.open_app()
+        self.row('T').click()
+        self.page.wait_for_selector('#editor:not([hidden])')
+        self.page.click('#logout-form button')
+        self.page.wait_for_url('**/accounts/login/')
+        self.raw_page.goto(self.live_server_url + '/')
+        self.assertIn('/accounts/login/', self.page.url)
+        self.assertEqual(errors, [], 'logout must not throw into the page')
+
+    def test_orphan_draft_does_not_trigger_beforeunload_on_reload(self):
+        # Fails now: the beforeunload handler counts orphan drafts, so reload shows the dialog.
+        Note.objects.create(owner=self.user, title='T')
+        self.open_app()
+        self.set_draft(self.orphan_key())
+        self.dialogs.clear()
+        self.page.reload()
+        self.page.wait_for_selector('#tree .row')
+        self.page.wait_for_timeout(300)
+        self.assertNotIn('beforeunload', self.dialog_types())
+
+    def test_control_dirty_existing_note_triggers_beforeunload_on_reload(self):
+        Note.objects.create(owner=self.user, title='T', body='server')
+        self.open_app()
+        self.row('T').click()
+        self.page.fill('#body', 'unsaved')
+        self.page.wait_for_function('Object.keys(localStorage).some(k => k.startsWith("notebook:"))')
+        self.dialogs.clear()
+        self.page.reload()
+        self.page.wait_for_selector('#tree .row')
+        self.assertIn('beforeunload', self.dialog_types())
+
+    def test_orphan_draft_does_not_show_logout_confirm(self):
+        # Fails now: draftIds() counts the orphan, so logout asks "You have 1 unsaved draft(s)".
+        Note.objects.create(owner=self.user, title='T')
+        self.open_app()
+        self.set_draft(self.orphan_key())
+        self.dialogs.clear()
+        self.page.click('#logout-form button')
+        self.page.wait_for_url('**/accounts/login/')
+        self.assertNotIn('confirm', self.dialog_types())
+
+    def test_control_real_draft_shows_logout_confirm(self):
+        Note.objects.create(owner=self.user, title='T', body='server')
+        self.open_app()
+        self.row('T').click()
+        self.page.fill('#body', 'unsaved')
+        self.page.wait_for_function('Object.keys(localStorage).some(k => k.startsWith("notebook:"))')
+        self.dialogs.clear()
+        self.dialog_accept = False
+        self.page.click('#logout-form button')
+        self.page.wait_for_timeout(300)
+        self.assertIn('confirm', self.dialog_types())
