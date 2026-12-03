@@ -5,6 +5,7 @@ export const userId = document.body.dataset.userId;
 export const csrfToken = document.querySelector('#logout-form [name=csrf_token]').value;
 export const draftPrefix = `notebook:${userId}:draft:`;
 export const viewKey = `notebook:${userId}:ui`;
+export const expandedKey = `notebook:${userId}:expanded`;
 
 export const $ = (id) => document.getElementById(id);
 export const el = {

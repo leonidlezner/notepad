@@ -6,7 +6,7 @@
 - **Move**: changing a note's folder or a folder's parent by drag and drop. A move is not an edit: a note's `updated_at` stays the same.
 - **Drop target**: a folder row, or the empty space below the tree (the top level).
 - **Draft**: unsaved title and body of a note, autosaved in the browser's `localStorage`, with the server version it started from. Offered for restore when the note is opened again. See `docs/adr/0007-client-side-data.md`.
-- **View state**: the open note, the selection with its anchor and the expanded folders, kept in `sessionStorage` so a reload restores them. Per tab.
+- **View state**: the open note and the selection with its anchor, kept in `sessionStorage` so a reload restores them. Per tab. The expanded folders are stored separately in `localStorage` and are shared between tabs.
 - **Conflict**: a note save (`PUT`) whose `updated_at` differs from the server's. The API answers 409 with the server's note; `force: true` overwrites.
 - **Owner / ownership**: every folder and note belongs to one user. Queries are scoped to the owner, and another user's item looks like a missing one (404).
 - **Anonymous session**: a session without a user, created for the login form's CSRF token. It expires after 60 minutes.
