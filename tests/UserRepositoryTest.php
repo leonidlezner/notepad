@@ -151,6 +151,52 @@ final class UserRepositoryTest extends DatabaseTestCase
         $this->assertSame(0, $count);
     }
 
+    /** @return iterable<string, array{string}> */
+    public static function ruleBreakingUsernameProvider(): iterable
+    {
+        yield 'control chars padded to 150' => ['alice' . str_repeat("\x01", 150)];
+        yield 'control chars padded to 1000' => ['alice' . str_repeat("\x01", 1000)];
+        yield 'control char inside' => ["al\x01ice"];
+        yield 'zero width space suffix' => ["alice\u{200B}"];
+        yield 'byte order mark suffix' => ["alice\u{FEFF}"];
+        yield 'delete char inside' => ["ali\x7fce"];
+        yield '151 normal characters' => [str_repeat('a', 151)];
+        yield 'invalid utf-8 bytes' => ["alice\xff"];
+        yield 'leading nul byte' => ["\x00alice"];
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function validUnicodeUsernameProvider(): iterable
+    {
+        yield 'zoe with diaeresis' => ['Zoë'];
+        yield 'unal with umlaut' => ['Ünal'];
+        yield 'inner space' => ['Anna Maria'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('ruleBreakingUsernameProvider')]
+    public function testCreateRejectsRuleBreakingUsername(string $username): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->repo()->create($username, 'secret-pass');
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('ruleBreakingUsernameProvider')]
+    public function testVerifyReturnsNullForRuleBreakingUsernameEvenWithLookalikeUser(string $username): void
+    {
+        $this->repo()->create('alice', 'secret-pass');
+
+        $this->assertNull($this->repo()->verify($username, 'secret-pass'));
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('validUnicodeUsernameProvider')]
+    public function testCreateAcceptsValidUnicodeUsernameAndVerifies(string $username): void
+    {
+        $user = $this->repo()->create($username, 'secret-pass');
+
+        $this->assertSame($username, $user['username']);
+        $this->assertNotNull($this->repo()->verify($username, 'secret-pass'));
+    }
+
     public function testDeleteRemovesUser(): void
     {
         $user = $this->repo()->create('alice', 'secret-pass');
