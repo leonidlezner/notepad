@@ -4,6 +4,7 @@ Same behaviour as the original Django suite (notes/test_ui.py). The Django ORM i
 by db.py and the Django live server by a `php -S` process (see base.py).
 """
 
+import json
 import uuid
 
 from base import MOD, UITestCase
@@ -1521,3 +1522,52 @@ class DownloadUITests(UITestCase):
                 filename, content = self.download_text()
                 self.assertEqual(filename, expected)
                 self.assertEqual(content, body)
+
+
+class FolderCycleDataUITests(UITestCase):
+    """A folder cycle in the stored data (CycleA's parent is CycleB and CycleB's parent is CycleA)
+    must not hang the page. Neither folder is top-level, so the cycle is never drawn in the tree.
+    It is only reached through the stored view (restoreView -> ancestorsOf) or a folder delete
+    (descendantFolderIds), and both used to loop forever."""
+
+    def make_cycle(self):
+        a = Folder.objects.create(owner=self.user, name='CycleA')
+        b = Folder.objects.create(owner=self.user, name='CycleB')
+        a.parent = b
+        a.save()
+        b.parent = a
+        b.save()
+        return a, b
+
+    def test_stored_view_selecting_a_cycle_folder_does_not_hang_the_page(self):
+        a, _ = self.make_cycle()
+        Folder.objects.create(owner=self.user, name='Normal')
+        self.open_app()
+        view = {
+            'expanded': [],
+            'selection': [{'type': 'folder', 'id': str(a.id)}],
+            'anchor': {'type': 'folder', 'id': str(a.id)},
+            'note': None,
+        }
+        self.page.evaluate(
+            "([key, value]) => sessionStorage.setItem(key, value)",
+            [f'notebook:{self.user.pk}:ui', json.dumps(view)],
+        )
+        # wait_until='commit': a hung page must not make the reload itself block until its timeout.
+        self.page.reload(wait_until='commit')
+        self.row('Normal').wait_for()
+        self.assertEqual(self.page.evaluate('1 + 1'), 2)
+
+    def test_deleting_a_normal_folder_still_works_when_the_data_has_a_cycle(self):
+        self.make_cycle()
+        normal = Folder.objects.create(owner=self.user, name='Normal')
+        Note.objects.create(owner=self.user, title='Inside', folder=normal)
+        self.open_app()
+        self.row('Normal').click()
+        self.page.click('#btn-delete')
+        self.row('Normal').wait_for(state='detached')
+        self.assertEqual(Folder.objects.filter(name='Normal').count(), 0)
+        self.assertEqual(self.page.evaluate('1 + 1'), 2)
+
+        self.page.click('#btn-new-note')
+        self.row('Untitled').wait_for()

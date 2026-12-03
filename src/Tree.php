@@ -15,6 +15,15 @@ final class Tree
     {
     }
 
+    /**
+     * Takes the owner's lock for the rest of the transaction. Operations that read the folder tree to check a rule
+     * (cycles, depth) and then write must hold it, otherwise two concurrent requests can both pass the check.
+     */
+    public function lockOwner(int $ownerId): void
+    {
+        $this->pdo->prepare('SELECT id FROM users WHERE id = ? FOR UPDATE')->execute([$ownerId]);
+    }
+
     /** @return list<array<string, mixed>> */
     public function folders(int $ownerId): array
     {
