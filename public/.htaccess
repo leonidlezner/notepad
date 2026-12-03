@@ -1,0 +1,22 @@
+# Apache: send every request that is not an existing file or directory to the front controller.
+# Needs mod_rewrite and `AllowOverride All` (or at least FileInfo and Options) for this directory.
+# The document root must be this public/ folder.
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule ^ index.php [L]
+</IfModule>
+
+# Only works with mod_php (php_flag crashes Apache under PHP-FPM, hence the IfModule). Keeps PHP errors out of responses;
+# with PHP-FPM or CGI set the same in php.ini (see php-dev.ini).
+<IfModule mod_php.c>
+  php_flag display_errors off
+  php_flag log_errors on
+</IfModule>
+<IfModule mod_php8.c>
+  php_flag display_errors off
+  php_flag log_errors on
+</IfModule>
