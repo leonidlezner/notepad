@@ -60,6 +60,20 @@ window.NotebookEditor = {
         silent = false;
       },
       focus: () => view.focus(),
+      scroller: () => view.scrollDOM,
+      // The first visible source line as a float: the integer part is the line number (1-based), the fraction the position inside it.
+      topLine() {
+        const y = Math.max(0, view.scrollDOM.scrollTop - view.documentPadding.top);
+        const block = view.lineBlockAtHeight(y);
+        const line = view.state.doc.lineAt(block.from).number;
+        return line + (block.height > 0 ? Math.min(1, Math.max(0, (y - block.top) / block.height)) : 0);
+      },
+      scrollToLine(line) {
+        const doc = view.state.doc;
+        const whole = Math.min(doc.lines, Math.max(1, Math.floor(line)));
+        const block = view.lineBlockAt(doc.line(whole).from);
+        view.scrollDOM.scrollTop = block.top + (line - whole) * block.height + view.documentPadding.top;
+      },
     };
   },
 };

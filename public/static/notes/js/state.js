@@ -9,7 +9,7 @@ export const viewKey = `notebook:${userId}:ui`;
 export const $ = (id) => document.getElementById(id);
 export const el = {
   save: $('btn-save'), download: $('btn-download'), newNote: $('btn-new-note'), newFolder: $('btn-new-folder'),
-  rename: $('btn-rename'), del: $('btn-delete'), status: $('status'),
+  rename: $('btn-rename'), del: $('btn-delete'), syncScroll: $('btn-scroll-sync'), status: $('status'),
   tree: $('tree'), editor: $('editor'), empty: $('empty'),
   title: $('title'), preview: $('preview'),
   logout: $('logout-form'),

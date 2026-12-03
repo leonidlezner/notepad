@@ -1,6 +1,8 @@
 import { el, state, flags, hooks } from './state.js';
 import { api, setStatus } from './api.js';
 import { readDraft, writeDraft, removeDraft } from './drafts.js';
+import { renderMarkdown } from './markdown.js';
+import { initScrollSync, previewRendered, resetScroll } from './scroll-sync.js';
 
 let autosaveTimer = null;
 
@@ -9,6 +11,8 @@ export const body = {
   get value() { return cm.getValue(); },
   set value(text) { cm.setValue(text); },
 };
+
+initScrollSync(cm);
 
 export function cancelAutosave() {
   clearTimeout(autosaveTimer);
@@ -21,7 +25,8 @@ export function isDirty() {
 }
 
 function renderPreview() {
-  el.preview.innerHTML = DOMPurify.sanitize(marked.parse(body.value), { FORBID_TAGS: ['style'] });
+  el.preview.innerHTML = DOMPurify.sanitize(renderMarkdown(body.value), { FORBID_TAGS: ['style'] });
+  previewRendered();
 }
 
 export function flushDraft() {
@@ -50,6 +55,7 @@ export function refreshControls() {
   const dirty = isDirty();
   el.save.disabled = !dirty;
   el.download.disabled = !state.current;
+  el.syncScroll.disabled = !state.current;
   const only = state.selection.size === 1 ? [...state.selection.values()][0] : null;
   el.rename.disabled = !(only && only.type === 'folder');
   el.del.disabled = state.selection.size === 0;
@@ -87,6 +93,7 @@ function loadIntoEditor(note, fields) {
   flags.lastDirty = isDirty();
   showEditor(true);
   renderPreview();
+  resetScroll();
 }
 
 export async function openNote(id) {
