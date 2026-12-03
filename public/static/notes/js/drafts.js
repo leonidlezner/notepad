@@ -34,6 +34,12 @@ export function draftIds() {
   return ids;
 }
 
+// Drafts of notes the user can still see: only these are worth a warning (the others are removed when the tree loads).
+export function liveDraftIds() {
+  const known = new Set(state.notes.map((n) => n.id));
+  return draftIds().filter((id) => known.has(id));
+}
+
 export function removeOrphanDrafts() {
   const known = new Set(state.notes.map((n) => n.id));
   draftIds().filter((id) => !known.has(id)).forEach(removeDraft);

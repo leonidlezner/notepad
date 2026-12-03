@@ -29,7 +29,11 @@ function readView() {
 }
 
 export function clearView() {
-  sessionStorage.removeItem(viewKey);
+  try {
+    sessionStorage.removeItem(viewKey);
+  } catch {
+    // Storage may be blocked; there is nothing to clear then.
+  }
 }
 
 // Applies the stored view once, after the first tree load. Returns the id of the note to reopen.

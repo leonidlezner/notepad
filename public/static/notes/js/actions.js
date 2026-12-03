@@ -50,6 +50,10 @@ export async function renameSelected() {
     return;
   }
   const folder = state.folders.find((f) => f.id === sel.id);
+  if (!folder) {
+    await hooks.loadTree();
+    return;
+  }
   const name = (prompt('Folder name:', folder.name) || '').trim();
   if (!name || name === folder.name) return;
   const result = await api('PATCH', `/api/folders/${folder.id}/`, { name });
@@ -103,6 +107,10 @@ export async function deleteSelected() {
   if (!sel) return;
   if (sel.type === 'note') {
     const note = state.notes.find((n) => n.id === sel.id);
+    if (!note) {
+      await hooks.loadTree();
+      return;
+    }
     if (!confirm(`Delete the note "${note.title}"?`)) return;
     const result = await api('DELETE', `/api/notes/${sel.id}/`);
     if (!result.ok) {
@@ -112,6 +120,10 @@ export async function deleteSelected() {
     removeNotesLocally([sel.id]);
   } else {
     const folder = state.folders.find((f) => f.id === sel.id);
+    if (!folder) {
+      await hooks.loadTree();
+      return;
+    }
     const info = await api('GET', `/api/folders/${sel.id}/`);
     if (!info.ok) {
       setStatus('Could not delete the folder', true);

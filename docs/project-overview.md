@@ -76,7 +76,7 @@ Rules:
   - On opening a note, a draft that differs and is newer (same base version, or saved after the server's `updated_at`) triggers a restore prompt. Otherwise it is deleted.
   - A dirty note shows a dot in the tree. When the text matches the saved version again, the draft and the dot are removed at once.
   - Opening another note or creating a note while the open one is dirty asks for confirmation, then deletes the draft. Cancel keeps everything.
-  - Closing the tab warns if any draft exists. Logout warns if drafts exist and deletes them.
+  - Closing the tab warns if a draft of an existing note exists (`liveDraftIds`). Logout warns about those too, and deletes all drafts.
   - When the tree loads, drafts of the user whose note no longer exists are deleted.
 
 ## Tests
