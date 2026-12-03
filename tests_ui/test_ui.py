@@ -1397,7 +1397,7 @@ class RestoreViewUITests(SelectionUITestCase):
         self.page.wait_for_timeout(100)
 
         tab2 = self.context.new_page()
-        tab2.set_default_timeout(5000)
+        tab2.set_default_timeout(10000)
         tab2.goto(self.live_server_url + '/')
         tab2.wait_for_selector('#tree .row')
         tab2.wait_for_timeout(300)

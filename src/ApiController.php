@@ -4,12 +4,8 @@ declare(strict_types=1);
 
 namespace Notebook;
 
-use RuntimeException;
-
 final class ApiController
 {
-    private const MAX_LENGTH = 255;
-
     private Tree $tree;
 
     public function __construct(private App $app)
@@ -68,22 +64,20 @@ final class ApiController
     private function tree(Request $request, int $owner): Response
     {
         return Response::json([
-            'folders' => array_map(self::folderJson(...), $this->tree->folders($owner)),
-            'notes' => array_map(self::noteSummaryJson(...), $this->tree->notes($owner)),
+            'folders' => array_map(Presenter::folder(...), $this->tree->folders($owner)),
+            'notes' => array_map(Presenter::noteSummary(...), $this->tree->notes($owner)),
         ]);
     }
 
     private function createFolder(Request $request, int $owner): Response
     {
         $data = $this->body($request);
-        $name = self::text($data, 'name', self::MAX_LENGTH);
+        $name = Input::text($data, 'name', Input::MAX_NAME_LENGTH);
         if ($name === '') {
             throw new ValidationFailed('name is required');
         }
-        $parentId = self::uuid($data, 'parent');
-        $pdo = $this->app->pdo();
-        $pdo->beginTransaction();
-        try {
+        $parentId = Input::uuid($data, 'parent');
+        $id = Database::transaction($this->app->pdo(), function () use ($owner, $parentId, $name): string {
             $this->tree->lockOwner($owner);
             if ($parentId !== null) {
                 $this->ownFolder($owner, $parentId);
@@ -91,13 +85,9 @@ final class ApiController
             if ($this->tree->depth($owner, $parentId) + 1 > Tree::MAX_DEPTH) {
                 throw new ValidationFailed('folders can be nested at most ' . Tree::MAX_DEPTH . ' levels deep');
             }
-            $id = $this->tree->createFolder($owner, $parentId, $name);
-            $pdo->commit();
-        } catch (\Throwable $error) {
-            $pdo->rollBack();
-            throw $error;
-        }
-        return Response::json(self::folderJson($this->ownFolder($owner, $id)), 201);
+            return $this->tree->createFolder($owner, $parentId, $name);
+        });
+        return Response::json(Presenter::folder($this->ownFolder($owner, $id)), 201);
     }
 
     private function showFolder(Request $request, int $owner, array $params): Response
@@ -108,7 +98,7 @@ final class ApiController
     private function renameFolder(Request $request, int $owner, array $params): Response
     {
         $folder = $this->ownFolder($owner, $params['id']);
-        $name = self::text($this->body($request), 'name', self::MAX_LENGTH);
+        $name = Input::text($this->body($request), 'name', Input::MAX_NAME_LENGTH);
         if ($name === '') {
             throw new ValidationFailed('name is required');
         }
@@ -125,31 +115,31 @@ final class ApiController
 
     private function createNote(Request $request, int $owner): Response
     {
-        $folderId = self::uuid($this->body($request), 'folder');
+        $folderId = Input::uuid($this->body($request), 'folder');
         if ($folderId !== null) {
             $this->ownFolder($owner, $folderId);
         }
         $id = $this->tree->createNote($owner, $folderId);
-        return Response::json(self::noteJson($this->ownNote($owner, $id)), 201);
+        return Response::json(Presenter::note($this->ownNote($owner, $id)), 201);
     }
 
     private function showNote(Request $request, int $owner, array $params): Response
     {
-        return Response::json(self::noteJson($this->ownNote($owner, $params['id'])));
+        return Response::json(Presenter::note($this->ownNote($owner, $params['id'])));
     }
 
     private function saveNote(Request $request, int $owner, array $params): Response
     {
         $note = $this->ownNote($owner, $params['id']);
         $data = $this->body($request);
-        $title = self::text($data, 'title', self::MAX_LENGTH);
-        $body = self::text($data, 'body');
+        $title = Input::text($data, 'title', Input::MAX_NAME_LENGTH);
+        $body = Input::text($data, 'body');
         $force = !empty($data['force']);
-        if (!$force && ($data['updated_at'] ?? null) !== self::timestamp($note['updated_at'])) {
-            return Response::json(['error' => 'note changed on the server', 'current' => self::noteJson($note)], 409);
+        if (!$force && ($data['updated_at'] ?? null) !== Presenter::timestamp($note['updated_at'])) {
+            return Response::json(['error' => 'note changed on the server', 'current' => Presenter::note($note)], 409);
         }
         $this->tree->saveNote($note['id'], $title === '' ? 'Untitled' : $title, $body);
-        return Response::json(self::noteJson($this->ownNote($owner, $note['id'])));
+        return Response::json(Presenter::note($this->ownNote($owner, $note['id'])));
     }
 
     private function deleteNote(Request $request, int $owner, array $params): Response
@@ -161,20 +151,16 @@ final class ApiController
 
     // ---------- Bulk ----------
 
-    private const MAX_BULK_ITEMS = 1000;
-
     private function move(Request $request, int $owner): Response
     {
         $data = $this->body($request);
-        [$folderIds, $noteIds] = $this->items($data);
+        [$folderIds, $noteIds] = Input::items($data);
         if (!array_key_exists('target', $data)) {
             throw new ValidationFailed('target is required');
         }
-        $target = self::uuid($data, 'target');
+        $target = Input::uuid($data, 'target');
 
-        $pdo = $this->app->pdo();
-        $pdo->beginTransaction();
-        try {
+        [$folderMoves, $noteMoves] = Database::transaction($this->app->pdo(), function () use ($owner, $folderIds, $noteIds, $target): array {
             $this->tree->lockOwner($owner);
             [$parents, $folders, $notes] = $this->resolve($owner, $folderIds, $noteIds);
             if ($target !== null && !array_key_exists($target, $parents)) {
@@ -185,59 +171,22 @@ final class ApiController
             $noteMoves = array_keys(array_filter($notes, fn (?string $folder): bool => $folder !== $target));
             $this->tree->setFolderParent($owner, $folderMoves, $target);
             $this->tree->setNoteFolder($owner, $noteMoves, $target);
-            $pdo->commit();
-        } catch (\Throwable $error) {
-            $pdo->rollBack();
-            throw $error;
-        }
+            return [$folderMoves, $noteMoves];
+        });
         return Response::json(['moved' => ['folders' => count($folderMoves), 'notes' => count($noteMoves)]]);
     }
 
     private function bulkDelete(Request $request, int $owner): Response
     {
-        [$folderIds, $noteIds] = $this->items($this->body($request));
-        $pdo = $this->app->pdo();
-        $pdo->beginTransaction();
-        try {
+        [$folderIds, $noteIds] = Input::items($this->body($request));
+        [$folders, $notes] = Database::transaction($this->app->pdo(), function () use ($owner, $folderIds, $noteIds): array {
             $this->tree->lockOwner($owner);
             [, $folders, $notes] = $this->resolve($owner, $folderIds, $noteIds);
             $this->tree->deleteNotes($owner, array_keys($notes));
             $this->tree->deleteFolders($owner, $folders);
-            $pdo->commit();
-        } catch (\Throwable $error) {
-            $pdo->rollBack();
-            throw $error;
-        }
+            return [$folders, $notes];
+        });
         return Response::json(['deleted' => ['folders' => count($folders), 'notes' => count($notes)]]);
-    }
-
-    /**
-     * @param array<string, mixed> $data
-     * @return array{0: list<string>, 1: list<string>} folder ids and note ids, without duplicates
-     */
-    private function items(array $data): array
-    {
-        $items = $data['items'] ?? null;
-        if (!is_array($items) || $items === [] || !array_is_list($items) || count($items) > self::MAX_BULK_ITEMS) {
-            throw new ValidationFailed('items must be a list of 1 to ' . self::MAX_BULK_ITEMS . ' entries');
-        }
-        $folders = [];
-        $notes = [];
-        foreach ($items as $item) {
-            if (!is_array($item) || !in_array($item['type'] ?? null, ['folder', 'note'], true)) {
-                throw new ValidationFailed('each item needs a type of folder or note');
-            }
-            if (!Uuid::isValid($item['id'] ?? null)) {
-                throw new ValidationFailed('each item needs a valid id');
-            }
-            $id = strtolower($item['id']);
-            if ($item['type'] === 'folder') {
-                $folders[$id] = true;
-            } else {
-                $notes[$id] = true;
-            }
-        }
-        return [array_keys($folders), array_keys($notes)];
     }
 
     /**
@@ -357,66 +306,6 @@ final class ApiController
     private function folderResponse(int $owner, array $folder): Response
     {
         [$folders, $notes] = $this->tree->contentCounts($owner, $folder['id']);
-        return Response::json(self::folderJson($folder) + ['folder_count' => $folders, 'note_count' => $notes]);
+        return Response::json(Presenter::folder($folder) + ['folder_count' => $folders, 'note_count' => $notes]);
     }
-
-    /** @param array<string, mixed> $data */
-    public static function text(array $data, string $key, ?int $maxLength = null): string
-    {
-        $value = array_key_exists($key, $data) ? $data[$key] : '';
-        if (!is_string($value)) {
-            throw new ValidationFailed("$key must be a string");
-        }
-        if ($maxLength !== null) {
-            $value = trim($value);
-            if (mb_strlen($value) > $maxLength) {
-                throw new ValidationFailed("$key must be at most $maxLength characters");
-            }
-        }
-        return $value;
-    }
-
-    /** @param array<string, mixed> $data */
-    public static function uuid(array $data, string $key): ?string
-    {
-        $value = $data[$key] ?? null;
-        if ($value === null || $value === '') {
-            return null;
-        }
-        if (!Uuid::isValid($value)) {
-            throw new ValidationFailed("$key must be a valid id");
-        }
-        return strtolower($value);
-    }
-
-    public static function timestamp(string $dbValue): string
-    {
-        return str_replace(' ', 'T', $dbValue) . '+00:00';
-    }
-
-    /** @return array<string, mixed> */
-    public static function folderJson(array $folder): array
-    {
-        return ['id' => $folder['id'], 'name' => $folder['name'], 'parent' => $folder['parent_id']];
-    }
-
-    /** @return array<string, mixed> */
-    public static function noteSummaryJson(array $note): array
-    {
-        return ['id' => $note['id'], 'title' => $note['title'], 'folder' => $note['folder_id']];
-    }
-
-    /** @return array<string, mixed> */
-    public static function noteJson(array $note): array
-    {
-        return self::noteSummaryJson($note) + ['body' => $note['body'], 'updated_at' => self::timestamp($note['updated_at'])];
-    }
-}
-
-final class ValidationFailed extends RuntimeException
-{
-}
-
-final class NotFound extends RuntimeException
-{
 }

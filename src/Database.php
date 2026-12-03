@@ -24,4 +24,30 @@ final class Database
             PDO::MYSQL_ATTR_INIT_COMMAND => "SET NAMES utf8mb4, time_zone = '+00:00'",
         ]);
     }
+
+    /**
+     * Runs the callback in a transaction: commits and returns its result, or rolls back and rethrows.
+     * Transactions don't nest.
+     *
+     * @template T
+     * @param callable(): T $callback
+     * @return T
+     */
+    public static function transaction(PDO $pdo, callable $callback): mixed
+    {
+        if ($pdo->inTransaction()) {
+            throw new \LogicException('A transaction is already open.');
+        }
+        $pdo->beginTransaction();
+        try {
+            $result = $callback();
+            $pdo->commit();
+            return $result;
+        } catch (\Throwable $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $error;
+        }
+    }
 }
