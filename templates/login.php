@@ -18,11 +18,11 @@
       <input type="hidden" name="next" value="<?= View::e($next) ?>">
       <div class="field">
         <label for="id_username">Username</label>
-        <input id="id_username" name="username" type="text" autocomplete="username" autofocus required>
+        <input id="id_username" name="username" type="text" value="<?= View::e($username) ?>" autocomplete="username"<?= $username === '' ? ' autofocus' : '' ?> required>
       </div>
       <div class="field">
         <label for="id_password">Password</label>
-        <input id="id_password" name="password" type="password" autocomplete="current-password" required>
+        <input id="id_password" name="password" type="password" autocomplete="current-password"<?= $username !== '' ? ' autofocus' : '' ?> required>
       </div>
       <button type="submit">Log in</button>
     </form>

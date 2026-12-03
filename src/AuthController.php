@@ -17,7 +17,7 @@ final class AuthController
     {
         // Reflected (escaped) here; it is validated when the form is posted.
         $next = $request->query()['next'] ?? '';
-        return $this->loginPage($request, null, is_string($next) ? $next : '', 200);
+        return $this->loginPage($request, null, is_string($next) ? $next : '', 200, '');
     }
 
     public function login(Request $request): Response
@@ -38,12 +38,12 @@ final class AuthController
         $next = $this->safeNext($form['next'] ?? '');
 
         if ($this->failureCount($key) >= self::MAX_FAILURES) {
-            return $this->loginPage($request, 'Too many failed attempts. Please try again later.', $next, 429);
+            return $this->loginPage($request, 'Too many failed attempts. Please try again later.', $next, 429, $username ?? '');
         }
         $user = $this->app->users()->verify($rawUsername, $form['password'] ?? '');
         if ($user === null) {
             $this->pdo()->prepare('INSERT INTO login_attempts (username, ip) VALUES (?, ?)')->execute($key);
-            return $this->loginPage($request, 'Please enter a correct username and password.', $next, 200);
+            return $this->loginPage($request, 'Please enter a correct username and password.', $next, 200, $username ?? '');
         }
         $this->pdo()->prepare('DELETE FROM login_attempts WHERE username = ? AND ip = ?')->execute($key);
         $sessions->destroy($request->cookie(Sessions::COOKIE));
@@ -63,7 +63,8 @@ final class AuthController
             ->withHeader('Set-Cookie', Sessions::cookieHeader('', $this->app->isSecure($request), true));
     }
 
-    private function loginPage(Request $request, ?string $error, string $next, int $status): Response
+    /** @param string $username the name to keep in the form: valid names only, so odd input is never reflected */
+    private function loginPage(Request $request, ?string $error, string $next, int $status, string $username): Response
     {
         $sessions = $this->app->sessions();
         $session = $sessions->find($request->cookie(Sessions::COOKIE));
@@ -71,7 +72,7 @@ final class AuthController
         if ($session === null) {
             [$cookie, $session] = $sessions->create(null);
         }
-        $html = View::render('login', ['csrf' => $session['csrf_token'], 'next' => $next, 'error' => $error]);
+        $html = View::render('login', ['csrf' => $session['csrf_token'], 'next' => $next, 'error' => $error, 'username' => $username]);
         $response = new Response($status, $html, ['Content-Type' => 'text/html; charset=utf-8']);
         return $cookie === null
             ? $response
