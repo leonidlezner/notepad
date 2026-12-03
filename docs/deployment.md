@@ -4,9 +4,30 @@ The app is developed and tested locally only. Nothing here has been run in produ
 
 ## Web server
 - The document root must be `public/`. Never serve the repository root: `.env`, `src/`, `migrations/` and `vendor/` would be exposed.
-- Send every request that is not an existing file under `public/` to `public/index.php`; static files live in `public/static/`.
+- Every request that is not an existing file under `public/` must go to `public/index.php`; static files live in `public/static/`. Without this, routes like `/accounts/login/` return the web server's own 404.
+- **Apache:** `public/.htaccess` does it. It needs `mod_rewrite` enabled and `AllowOverride All` (at least FileInfo and Options) for the directory, for example:
+  ```
+  <Directory "/var/www/notebook/public">
+    AllowOverride All
+    Require all granted
+  </Directory>
+  ```
+  The `.htaccess` also turns off directory listings. Its `php_flag` lines only apply under `mod_php`; with PHP-FPM set the PHP options in `php.ini` instead.
+- **nginx** (with PHP-FPM; adjust the socket path):
+  ```
+  root /var/www/notebook/public;
+  index index.php;
+  location / { try_files $uri /index.php$is_args$args; }
+  location ~ \.php$ {
+    fastcgi_pass unix:/run/php/php8.4-fpm.sock;
+    include fastcgi_params;
+    fastcgi_param SCRIPT_FILENAME $document_root/index.php;
+  }
+  ```
+- `php -S` uses `public/router.php` instead; don't use it in production.
 - Static files served by the web server don't get the app's security headers. Add them there (at least `X-Content-Type-Options: nosniff`).
-- PHP-FPM or similar: set `display_errors=Off`, `log_errors=On`, `expose_php=Off`, `zend.exception_ignore_args=On`, `post_max_size=2M` (see `php-dev.ini`).
+- PHP-FPM or similar: set `display_errors=Off`, `log_errors=On`, `expose_php=Off`, `zend.exception_ignore_args=On`, `post_max_size=2M` (see `php-dev.ini`). "Internal error" in a browser means the real error is in the PHP error log.
+- To check a new server: run `php bin/migrate.php` (it prints connection errors directly) and `php -m` (needs `pdo_mysql` and `mbstring`; PHP 8.3 or newer).
 
 ## HTTPS and proxies
 - Serve everything over HTTPS. Over HTTPS the app switches to the `__Host-session` cookie (`Secure`) and sends HSTS.
