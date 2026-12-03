@@ -47,7 +47,7 @@ Rules:
 - **Sessions:** stored in the `sessions` table; the `session` cookie holds a random value (only its SHA-256 is stored), `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS. The id is regenerated at login, sessions expire after 14 days without use, and a password change deletes the user's sessions.
 - **Usernames:** after trimming they must be valid UTF-8, 1 to 150 characters, with no control, zero-width or other invisible characters (`Username::normalize`). MySQL's collation ignores such characters when comparing, so lookalike names are refused at creation and never log in.
 - **Login rate limit:** 5 failed logins per username and IP in 15 minutes give 429 until the window passes. A success clears the count. Names that break the username rule count as failures too, under a hashed key (`invalid:` plus SHA-256), so they can't dodge the limit or lock out a real account.
-- **Accounts:** created on the command line (`bin/create-user.php`). There is no signup page, web admin or password reset. Passwords use Argon2id (bcrypt as a fallback).
+- **Accounts:** created on the command line (`bin/create-user.php`). There is no signup page, web admin or password reset. Passwords use Argon2id (bcrypt as a fallback). A login for an unknown name is checked against a fixed dummy hash (`UserRepository::DUMMY_HASH`), so it takes as long as a wrong password for a real user. Regenerate that constant if the hash algorithm or its cost changes.
 - **Headers:** every response carries `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` and a Content Security Policy (`script-src 'self'`, inline styles allowed for CodeMirror).
 
 ## Frontend behavior (`app.js`)

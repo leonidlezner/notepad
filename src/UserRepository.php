@@ -10,6 +10,13 @@ use PDOException;
 
 final class UserRepository
 {
+    /**
+     * Fixed hash, made from a random password that was thrown away, with the same algorithm and cost as real hashes, that unknown usernames are checked against.
+     * It must be a constant: a hash made per request would make unknown users slower than known ones.
+     * Regenerate it (and keep the cost in sync) when the hashing algorithm or its options change.
+     */
+    public const DUMMY_HASH = '$argon2id$v=19$m=65536,t=4,p=1$3fe96DrtQRThek7aeddDoQ$lAeuMV3pmv7xcGe/UFI/PQKLWktXL21elCITk4LE6mY';
+
     public function __construct(private PDO $pdo)
     {
     }
@@ -66,7 +73,7 @@ final class UserRepository
     {
         $user = $this->findByUsername($username);
         // Always run a hash check so unknown users cost about the same as wrong passwords.
-        $hash = $user['password_hash'] ?? $this->dummyHash();
+        $hash = $user['password_hash'] ?? self::DUMMY_HASH;
         if (!password_verify($password, $hash) || $user === null) {
             return null;
         }
@@ -99,11 +106,5 @@ final class UserRepository
     private function hash(string $password): string
     {
         return password_hash($password, $this->algorithm());
-    }
-
-    private function dummyHash(): string
-    {
-        static $hash = null;
-        return $hash ??= $this->hash('dummy-password');
     }
 }
