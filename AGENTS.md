@@ -5,7 +5,7 @@
 - Run the app with `php -S localhost:8000 -t public public/router.php`.
 - Users are managed on the command line: `php bin/create-user.php <name>`, `bin/set-password.php`, `bin/delete-user.php`. There is no signup and no web admin.
 - Don't use PHP frameworks. Use PDO prepared statements only, `declare(strict_types=1)`, and escape template output with `View::e()`.
-- The old Django version was removed (see `docs/adr/0002-rewrite-backend-in-php.md`). `db.sqlite3` is a leftover and is not used. Don't commit it.
+- The old Django version was removed (see `docs/adr/0002-rewrite-backend-in-php.md`). The only Python left is the UI test project in `tests_ui/`.
 
 ## Grilling
 

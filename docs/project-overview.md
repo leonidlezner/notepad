@@ -91,4 +91,4 @@ Rules:
 - Drafts stay in `localStorage` as plaintext after a session expires or a logout in another tab.
 - The conflict dialog can't show the server version next to yours.
 - Development defaults: the MySQL credentials are `notebook/notebook`, there is no HTTPS or production web server setup, and `Secure` cookies only work behind HTTPS. Fix all of these before any deployment.
-- The old Django data (`db.sqlite3`) was not migrated. It is gitignored and unused.
+- The old Django data was not migrated, and the old database file has been deleted.
