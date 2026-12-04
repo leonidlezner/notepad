@@ -3,6 +3,8 @@ import { api, setStatus } from './api.js';
 import { readDraft, writeDraft, removeDraft } from './drafts.js';
 import { renderMarkdown } from './markdown.js';
 import { viewMode } from './view-mode.js';
+import { isCompact } from './layout.js';
+import { closeOverlay } from './sidebar.js';
 import { initScrollSync, previewRendered, resetScroll } from './scroll-sync.js';
 
 let autosaveTimer = null;
@@ -55,8 +57,8 @@ export function confirmDiscardChanges() {
 export function refreshControls() {
   const dirty = isDirty();
   el.save.disabled = !dirty;
-  el.syncScroll.disabled = !state.current || viewMode() !== 'split';
-  for (const button of [el.viewEditor, el.viewSplit, el.viewPreview]) button.disabled = !state.current;
+  el.syncScroll.disabled = !state.current || isCompact() || viewMode() !== 'split';
+  for (const button of [el.viewEditor, el.viewSplit, el.viewPreview]) button.disabled = !state.current || isCompact();
   const only = state.selection.size === 1 ? [...state.selection.values()][0] : null;
   el.download.disabled = !(only && only.type === 'note' && state.current && only.id === state.current.id);
   el.rename.disabled = !(only && only.type === 'folder');
@@ -99,6 +101,7 @@ function loadIntoEditor(note, fields) {
 }
 
 export async function openNote(id) {
+  closeOverlay();
   if (state.current && state.current.id === id) return;
   const result = await api('GET', `/api/notes/${id}/`);
   if (!result.ok) {

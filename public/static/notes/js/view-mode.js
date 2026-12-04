@@ -1,5 +1,6 @@
 // The note area shows the editor, the preview or both. The choice is one preference per user in localStorage.
 import { el, userId, hooks } from './state.js';
+import { isCompact, onLayoutChange } from './layout.js';
 
 const storageKey = `notebook:${userId}:view-mode`;
 const modes = { editor: el.viewEditor, split: el.viewSplit, preview: el.viewPreview };
@@ -20,9 +21,10 @@ export function viewMode() {
 }
 
 function show() {
-  el.panes.classList.toggle('view-editor', mode === 'editor');
-  el.panes.classList.toggle('view-preview', mode === 'preview');
-  for (const [name, button] of Object.entries(modes)) button.setAttribute('aria-pressed', name === mode ? 'true' : 'false');
+  const shown = isCompact() ? 'editor' : mode;
+  el.panes.classList.toggle('view-editor', shown === 'editor');
+  el.panes.classList.toggle('view-preview', shown === 'preview');
+  for (const [name, button] of Object.entries(modes)) button.setAttribute('aria-pressed', name === shown ? 'true' : 'false');
   hooks.refreshControls();
 }
 
@@ -37,5 +39,6 @@ function setMode(value) {
 
 export function initViewMode() {
   for (const [name, button] of Object.entries(modes)) button.addEventListener('click', () => setMode(name));
+  onLayoutChange(show);
   show();
 }

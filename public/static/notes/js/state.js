@@ -5,10 +5,12 @@ export const userId = document.body.dataset.userId;
 export const csrfToken = document.querySelector('#logout-form [name=csrf_token]').value;
 export const draftPrefix = `notebook:${userId}:draft:`;
 export const viewKey = `notebook:${userId}:ui`;
+export const sidebarKey = `notebook:${userId}:sidebar`;
 export const expandedKey = `notebook:${userId}:expanded`;
 
 export const $ = (id) => document.getElementById(id);
 export const el = {
+  sidebarToggle: $('btn-sidebar'), sidebarBackdrop: $('sidebar-backdrop'),
   save: $('btn-save'), download: $('btn-download'), newNote: $('btn-new-note'), newFolder: $('btn-new-folder'),
   rename: $('btn-rename'), del: $('btn-delete'), syncScroll: $('btn-scroll-sync'),
   viewEditor: $('btn-view-editor'), viewSplit: $('btn-view-split'), viewPreview: $('btn-view-preview'), panes: $('panes'),

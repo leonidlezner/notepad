@@ -146,7 +146,7 @@ abstract class UiTestCase extends TestCase
         $this->login();
         // #tree exists before the JS fetches the notes, so wait for the rendered tree:
         // either a row or the "No notes yet." hint.
-        $this->page->waitForSelector('#tree .row, #tree .empty-tree');
+        $this->page->waitForSelector('#tree .row, #tree .empty-tree', ['state' => 'attached']);
     }
 
     protected function row(string $text): LocatorInterface
