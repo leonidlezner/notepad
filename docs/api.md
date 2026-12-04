@@ -80,3 +80,6 @@ Body `{"items": [...]}` like `/api/move/`. Answers `200 {"deleted": {"folders": 
 
 ## Login page
 `GET /accounts/login/` shows the form; `POST` logs in and redirects to `next` (a same-site path) or `/`. `POST /accounts/logout/` (with the CSRF token) ends the session and redirects to the login page. A wrong password shows the form again (status 200); more than 5 attempts per username and IP, or 20 per IP, within 15 minutes give 429. See `adr/0003-security-model.md`.
+
+## App page
+`GET /` and `GET /notes/<id>/` serve the same app page (HTML). The note id in the path is only read by the browser, which opens that note through `GET /api/notes/<id>/`; the page itself never checks the note, so a missing note and another user's note look the same. Anonymous requests are redirected to `/accounts/login/?next=<path>`. Other methods on `/notes/<id>/` follow the API check order: 401, 403 (CSRF), then 405 with `Allow: GET`. A path that is not a UUID is a plain-text 404.

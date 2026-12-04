@@ -36,7 +36,15 @@ final class App
         $this->router->add('GET', '/accounts/login/', $auth->showLogin(...));
         $this->router->add('POST', '/accounts/login/', $auth->login(...));
         $this->router->add('POST', '/accounts/logout/', $auth->logout(...));
-        $this->router->add('GET', '/', (new PageController($this->sessions, $this->users, $this->trustProxy))->index(...));
+        $page = new PageController($this->sessions, $this->users, $this->trustProxy);
+        $this->router->add('GET', '/', $page->index(...));
+        $this->router->add('*', '/notes/{id}/', function (Request $request) use ($page): Response {
+            if ($request->method() === 'GET') {
+                return $page->index($request);
+            }
+            $auth = $this->auth->authenticate($request);
+            return $auth instanceof Response ? $auth : Response::json(['error' => 'method not allowed'], 405)->withHeader('Allow', 'GET');
+        });
         $this->registerApi();
     }
 
