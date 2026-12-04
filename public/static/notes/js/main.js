@@ -23,6 +23,7 @@ async function loadTree() {
   const urlNoteId = flags.viewRestored ? null : noteIdFromPath();
   const restoreNoteId = flags.viewRestored ? null : restoreView(urlNoteId);
   renderTree();
+  refreshControls();
   if (restoreNoteId) await openNote(restoreNoteId, 'replace');
   else if (urlNoteId) {
     setStatus('Note not found', true);
