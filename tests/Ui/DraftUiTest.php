@@ -272,7 +272,7 @@ final class DraftUiTest extends UiTestCase
         $this->dialogAccept = false;
         $this->page->click('#logout-form button');
         $this->page->waitForTimeout(300);
-        $this->assertSame(self::$baseUrl . '/', $this->page->url());
+        $this->assertStringStartsWith(self::$baseUrl . '/notes/', $this->page->url());
         $this->assertCount(1, $this->draftKeys());
     }
 

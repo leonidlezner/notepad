@@ -49,12 +49,11 @@ export function clearView() {
 }
 
 // Applies the stored view once, after the first tree load. Returns the id of the note to reopen.
-export function restoreView() {
-  const view = readView();
+export function restoreView(urlNoteId = null) {
+  const view = readView() || {};
   flags.viewRestored = true;
   const folderIds = new Set(state.folders.map((f) => f.id));
   readExpanded().filter((id) => folderIds.has(id)).forEach((id) => state.expanded.add(id));
-  if (!view) return null;
   const noteIds = new Set(state.notes.map((n) => n.id));
   const exists = (item) => item && typeof item === 'object'
     && ((item.type === 'folder' && folderIds.has(item.id)) || (item.type === 'note' && noteIds.has(item.id)));
@@ -63,7 +62,8 @@ export function restoreView() {
   state.selected = exists(view.anchor) && isSelected(view.anchor.type, view.anchor.id)
     ? { type: view.anchor.type, id: view.anchor.id }
     : null;
-  const noteId = typeof view.note === 'string' && noteIds.has(view.note) ? view.note : null;
+  const stored = typeof view.note === 'string' && noteIds.has(view.note) ? view.note : null;
+  const noteId = urlNoteId ? (noteIds.has(urlNoteId) ? urlNoteId : null) : stored;
   const expandWithAncestors = (folderId) => {
     if (folderId) [folderId, ...ancestorsOf(folderId)].forEach((id) => state.expanded.add(id));
   };

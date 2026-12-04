@@ -2,9 +2,10 @@ import { el, state, flags, hooks } from './state.js';
 import { api, setStatus } from './api.js';
 import { draftIds, liveDraftIds, removeDraft, removeOrphanDrafts } from './drafts.js';
 import { clearSelection } from './selection.js';
-import { refreshControls, onEdit, save, flushDraft, openNote, cancelAutosave } from './editor.js';
+import { refreshControls, onEdit, save, flushDraft, openNote, cancelAutosave, confirmDiscardChanges, closeEditor } from './editor.js';
 import { downloadNote } from './download.js';
 import { renderTree } from './tree.js';
+import { noteIdFromPath, syncUrl } from './note-url.js';
 import { restoreView, clearView } from './view-state.js';
 import { initViewMode } from './view-mode.js';
 import { initSidebar, isOverlayOpen, closeOverlay } from './sidebar.js';
@@ -19,9 +20,14 @@ async function loadTree() {
   state.folders = result.data.folders;
   state.notes = result.data.notes;
   removeOrphanDrafts();
-  const restoreNoteId = flags.viewRestored ? null : restoreView();
+  const urlNoteId = flags.viewRestored ? null : noteIdFromPath();
+  const restoreNoteId = flags.viewRestored ? null : restoreView(urlNoteId);
   renderTree();
-  if (restoreNoteId) await openNote(restoreNoteId);
+  if (restoreNoteId) await openNote(restoreNoteId, 'replace');
+  else if (urlNoteId) {
+    setStatus('Note not found', true);
+    syncUrl('replace');
+  }
 }
 
 hooks.renderTree = renderTree;
@@ -53,6 +59,22 @@ document.addEventListener('keydown', (event) => {
     event.preventDefault();
     renameSelected();
   }
+});
+
+window.addEventListener('popstate', async () => {
+  const id = noteIdFromPath();
+  const currentId = state.current ? state.current.id : null;
+  if (id === currentId) return;
+  if (!confirmDiscardChanges()) {
+    history.pushState(null, '', `/notes/${currentId}/`);
+    return;
+  }
+  if (!id) {
+    closeEditor();
+    renderTree();
+    return;
+  }
+  await openNote(id, 'none');
 });
 
 window.addEventListener('beforeunload', (event) => {

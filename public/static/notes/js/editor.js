@@ -5,6 +5,8 @@ import { renderMarkdown } from './markdown.js';
 import { viewMode } from './view-mode.js';
 import { isCompact } from './layout.js';
 import { closeOverlay } from './sidebar.js';
+import { syncUrl, updateTitle } from './note-url.js';
+import { selectOnly } from './selection.js';
 import { initScrollSync, previewRendered, resetScroll } from './scroll-sync.js';
 
 let autosaveTimer = null;
@@ -71,6 +73,7 @@ export function refreshControls() {
 
 export function onEdit() {
   renderPreview();
+  updateTitle();
   if (!isDirty()) flushDraft();
   refreshControls();
   clearTimeout(autosaveTimer);
@@ -87,6 +90,8 @@ export function closeEditor() {
   state.current = null;
   flags.lastDirty = false;
   showEditor(false);
+  updateTitle();
+  syncUrl('replace');
   refreshControls();
 }
 
@@ -97,18 +102,20 @@ function loadIntoEditor(note, fields) {
   flags.lastDirty = isDirty();
   showEditor(true);
   renderPreview();
+  updateTitle();
   resetScroll();
 }
 
-export async function openNote(id) {
+export async function openNote(id, nav = 'push') {
   closeOverlay();
-  if (state.current && state.current.id === id) return;
+  if (state.current && state.current.id === id) return true;
   const result = await api('GET', `/api/notes/${id}/`);
   if (!result.ok) {
     flushDraft();
-    setStatus('Could not open the note', true);
+    setStatus(result.status === 404 ? 'Note not found' : 'Could not open the note', true);
+    syncUrl('replace');
     await hooks.loadTree();
-    return;
+    return false;
   }
   const note = result.data;
   let fields = { title: note.title, body: note.body, loadedAt: note.updated_at };
@@ -128,8 +135,11 @@ export async function openNote(id) {
     }
   }
   loadIntoEditor(note, fields);
+  if (nav === 'none' || (nav === 'replace' && !state.selection.size)) selectOnly('note', id);
+  syncUrl(nav);
   refreshControls();
   hooks.renderTree();
+  return true;
 }
 
 export async function save(force = false) {
