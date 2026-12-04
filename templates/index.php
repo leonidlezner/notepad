@@ -9,6 +9,7 @@
 </head>
 <body data-user-id="<?= (int) $userId ?>">
   <header id="toolbar">
+    <button id="btn-sidebar" aria-label="Toggle sidebar" title="Toggle sidebar" aria-controls="tree" aria-expanded="true" aria-pressed="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg></button>
     <button id="btn-save" aria-label="Save" title="Save (Ctrl/Cmd+S)" disabled><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/></svg></button>
     <button id="btn-download" aria-label="Download" title="Download as Markdown" disabled><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg></button>
     <button id="btn-new-note" aria-label="New note" title="New note"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M9 15h6"/><path d="M12 18v-6"/></svg></button>
@@ -30,7 +31,8 @@
     </form>
   </header>
   <main>
-    <nav id="tree" aria-label="Notes"></nav>
+    <nav id="tree" aria-label="Notes" tabindex="-1"></nav>
+    <div id="sidebar-backdrop" hidden></div>
     <section id="editor" hidden>
       <input id="title" type="text" placeholder="Title" aria-label="Title" autocomplete="off">
       <div id="panes">

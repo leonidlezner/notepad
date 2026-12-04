@@ -7,6 +7,7 @@ import { downloadNote } from './download.js';
 import { renderTree } from './tree.js';
 import { restoreView, clearView } from './view-state.js';
 import { initViewMode } from './view-mode.js';
+import { initSidebar, isOverlayOpen, closeOverlay } from './sidebar.js';
 import { createNote, createFolder, renameSelected, deleteSelected } from './actions.js';
 
 async function loadTree() {
@@ -39,6 +40,8 @@ document.addEventListener('keydown', (event) => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
     event.preventDefault();
     save();
+  } else if (event.key === 'Escape' && isOverlayOpen()) {
+    closeOverlay();
   } else if (event.key === 'Escape') {
     const inField = event.target.closest && event.target.closest('#title, #editor-host');
     if (!inField && state.selection.size) {
@@ -76,5 +79,6 @@ el.logout.addEventListener('submit', (event) => {
 });
 
 initViewMode();
+initSidebar();
 refreshControls();
 loadTree();
