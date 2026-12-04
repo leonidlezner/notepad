@@ -1,11 +1,14 @@
-// The note area shows the editor, the preview or both. The choice is one preference per user in localStorage.
+// The note area shows the editor, the preview or both. The choice is a per-user preference in localStorage;
+// the compact layout (no split) has its own preference.
 import { el, userId, hooks } from './state.js';
 import { isCompact, onLayoutChange } from './layout.js';
 
 const storageKey = `notebook:${userId}:view-mode`;
+const compactKey = `notebook:${userId}:view-mode-compact`;
 const modes = { editor: el.viewEditor, split: el.viewSplit, preview: el.viewPreview };
 
 let mode = readMode();
+let compactMode = readCompactMode();
 
 function readMode() {
   try {
@@ -16,12 +19,20 @@ function readMode() {
   }
 }
 
+function readCompactMode() {
+  try {
+    return localStorage.getItem(compactKey) === 'preview' ? 'preview' : 'editor';
+  } catch {
+    return 'editor';
+  }
+}
+
 export function viewMode() {
-  return mode;
+  return isCompact() ? compactMode : mode;
 }
 
 function show() {
-  const shown = isCompact() ? 'editor' : mode;
+  const shown = viewMode();
   el.panes.classList.toggle('view-editor', shown === 'editor');
   el.panes.classList.toggle('view-preview', shown === 'preview');
   for (const [name, button] of Object.entries(modes)) button.setAttribute('aria-pressed', name === shown ? 'true' : 'false');
@@ -29,12 +40,13 @@ function show() {
 }
 
 function setMode(value) {
-  mode = value;
+  if (isCompact()) compactMode = value;
+  else mode = value;
   try {
-    localStorage.setItem(storageKey, mode);
+    localStorage.setItem(isCompact() ? compactKey : storageKey, value);
   } catch { /* the choice just won't be remembered */ }
   show();
-  if (mode !== 'preview') document.querySelector('#editor-host .cm-content')?.focus();
+  if (value !== 'preview') document.querySelector('#editor-host .cm-content')?.focus();
 }
 
 export function initViewMode() {

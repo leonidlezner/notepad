@@ -124,7 +124,7 @@ main { position: relative; }
   #toolbar button { min-width: 40px; min-height: 40px; }
   #btn-sidebar { position: sticky; left: 0; z-index: 1; background: #333; }
   #btn-sidebar[aria-pressed=true] { background: #094771; }
-  #username { display: none; }
+  #username, #toolbar #btn-view-split, #toolbar #btn-scroll-sync, .toolbar-separator:has(+ #btn-scroll-sync) { display: none; }
   #tree { position: absolute; top: 0; bottom: 0; left: 0; z-index: 20; width: min(280px, 85vw); resize: none; }
   #tree .row { min-height: 40px; }
   #sidebar-backdrop { position: absolute; inset: 0; z-index: 10; background: rgba(0, 0, 0, .5); }

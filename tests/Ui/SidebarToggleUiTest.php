@@ -339,7 +339,7 @@ final class SidebarToggleUiTest extends UiTestCase
         $this->assertSame('btn-sidebar', $this->page->evaluate('() => document.activeElement.id'));
     }
 
-    public function testCompactForcesEditorOnlyWithoutChangingStoredMode(): void
+    public function testCompactUsesEditorByDefaultWithoutChangingStoredWideMode(): void
     {
         Note::create(owner: $this->user, title: 'Alpha', body: '# Heading');
         $this->openAppAt(1280);
@@ -349,13 +349,13 @@ final class SidebarToggleUiTest extends UiTestCase
         $this->openNote('Alpha');
 
         $this->assertTrue($this->visible('#editor-host'), 'editor is shown');
-        $this->assertFalse($this->visible('#preview'), 'preview is not shown in compact layout');
-        $this->assertTrue($this->page->locator('#btn-view-editor')->isDisabled(), 'editor button disabled');
-        $this->assertTrue($this->page->locator('#btn-view-split')->isDisabled(), 'split disabled');
-        $this->assertTrue($this->page->locator('#btn-view-preview')->isDisabled(), 'preview disabled');
+        $this->assertFalse($this->visible('#preview'), 'preview is not shown by default in compact layout');
+        $this->assertFalse($this->page->locator('#btn-view-editor')->isDisabled(), 'editor button enabled');
+        $this->assertFalse($this->page->locator('#btn-view-preview')->isDisabled(), 'preview button enabled');
         $this->assertSame('true', (string) $this->page->locator('#btn-view-editor')->getAttribute('aria-pressed'));
-        $this->assertTrue($this->page->locator('#btn-scroll-sync')->isDisabled(), 'sync-scroll disabled');
-        $this->assertSame('split', $this->storedValue($this->viewModeKey()), 'stored view mode must not change');
+        $this->assertFalse($this->visible('#btn-view-split'), 'split hidden in compact');
+        $this->assertFalse($this->visible('#btn-scroll-sync'), 'sync-scroll hidden in compact');
+        $this->assertSame('split', $this->storedValue($this->viewModeKey()), 'stored wide view mode must not change');
     }
 
     public function testWideRestoresStoredViewModeAfterCompact(): void
@@ -381,6 +381,7 @@ final class SidebarToggleUiTest extends UiTestCase
         $this->toggle()->click();
         $heights = $this->page->evaluate(
             '() => [...document.querySelectorAll("#tree .row"), ...document.querySelectorAll("#toolbar button")]'
+            . '.filter(e => e.getClientRects().length > 0)'
             . '.map(e => [e.id || e.className, e.getBoundingClientRect().height])'
         );
         $this->assertNotEmpty($heights);
@@ -392,10 +393,10 @@ final class SidebarToggleUiTest extends UiTestCase
     public function testCompactToolbarScrollsWithToggleStuckAtLeft(): void
     {
         Note::create(owner: $this->user, title: 'Alpha', body: 'a');
-        $this->openAppAt(600);
+        $this->openAppAt(375);
         $this->openNote('Alpha');
         $overflow = (bool) $this->page->evaluate('() => document.getElementById("toolbar").scrollWidth > document.getElementById("toolbar").clientWidth');
-        $this->assertTrue($overflow, 'toolbar must overflow horizontally at 600px so it can scroll');
+        $this->assertTrue($overflow, 'toolbar must overflow horizontally at 375px so it can scroll');
         $this->page->evaluate('() => { const t = document.getElementById("toolbar"); t.scrollLeft = t.scrollWidth; }');
         $offset = (float) $this->page->evaluate(
             '() => document.getElementById("btn-sidebar").getBoundingClientRect().left'
