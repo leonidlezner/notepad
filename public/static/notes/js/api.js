@@ -1,6 +1,7 @@
 import { csrfToken, el } from './state.js';
 
 let statusTimer = null;
+let unreachable = false;
 
 export async function api(method, url, data) {
   const options = { method, headers: { 'X-CSRF-Token': csrfToken } };
@@ -8,7 +9,14 @@ export async function api(method, url, data) {
     options.headers['Content-Type'] = 'application/json';
     options.body = JSON.stringify(data);
   }
-  const response = await fetch(url, options);
+  let response;
+  try {
+    response = await fetch(url, options);
+  } catch {
+    unreachable = true;
+    return { status: 0, ok: false, data: null };
+  }
+  unreachable = false;
   if (response.status === 401) {
     window.location.href = '/accounts/login/';
     throw new Error('not authenticated');
@@ -19,6 +27,7 @@ export async function api(method, url, data) {
 
 export function setStatus(message, isError = false) {
   clearTimeout(statusTimer);
+  if (isError && unreachable) message = 'Server not reachable';
   el.status.textContent = message;
   el.status.className = isError ? 'error' : '';
   if (message) statusTimer = setTimeout(() => setStatus(''), 4000);
