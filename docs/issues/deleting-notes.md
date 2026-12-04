@@ -1,1 +1,0 @@
-Please check if the deleting of notes is correct. It looked like deleteing of a folder deletet also notes on the same level (not inside of the deleted folder).
