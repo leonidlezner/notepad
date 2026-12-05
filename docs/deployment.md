@@ -44,6 +44,8 @@ The app is developed and tested locally only. Nothing here has been run in produ
 
 ## Application
 - `.env` holds the secrets and is not in version control.
+- Run `php bin/migrate.php` on every deploy that adds a migration, before the new code serves requests (migration 004 adds `deleted_at`; the new code needs it).
+- After the first deploy of the `no-cache` headers, browsers that cached JavaScript modules earlier need one hard reload.
 - Create users with `bin/create-user.php`; there is no signup. Enforce a password policy yourself (the script only refuses an empty password).
 - Expired sessions and old login attempts are removed lazily while the app runs; no cron job is needed.
 - Add rate limiting at the proxy too: the app limits login attempts, but not other requests, and every login attempt costs an Argon2id hash.

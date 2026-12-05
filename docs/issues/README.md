@@ -8,5 +8,13 @@ Done (all in `done/`):
 - `restore-view-on-reload.md`: restore open note, selection and expanded folders after a reload.
 - `stale-dirty-dot-after-revert.md`: clear the dirty dot and draft when a note is reverted to its saved text.
 - `download-keep-file-extension.md`: don't append `.md` when the title already has an extension.
+- `view-modes.md`: editor only, split and preview only.
+- `download-disabled-for-folder-selection.md`: Download is enabled only for the open note when it is the only selection.
+- `mobile-collapsible-sidebar.md`: collapsible sidebar and the compact layout below 768px (ADR 0008).
+- `mobile-preview-mode.md`: editor and preview, no split, in the compact layout.
+- `note-url-and-page-title.md`: `/notes/<id>/` URLs, history handling and the page title (ADR 0009).
+- `select-open-note-on-reload.md`: the open note is the only selection after a reload.
+- `trash-bin.md`: soft delete, the bin, restore and read-only binned notes (ADR 0010); Empty bin was added afterwards.
+- `preview-code-syntax-highlighting.md`: highlighted fenced code in the preview (ADR 0011).
 
-The briefs were written for the Django version, so their file paths are outdated; see the status line in each file.
+The first five briefs were written for the Django version, so their file paths are outdated; see the status line in each file.

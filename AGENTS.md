@@ -34,6 +34,7 @@
 ## Feature Branches
 
 - Before starting a new feature, fix or refactor, create a branch for it: `feature/…`, `fix/…`, `refactor/…` or `chore/…`.
+- Other sessions may share the working tree and the test database. Check `git branch --show-current` before committing, and don't switch branches with someone else's uncommitted work in the tree.
 - Don't commit, merge or push unless asked. When asked to merge, use `git merge --no-ff` into `main` after both test suites pass, and keep the branch.
 
 ## Testing

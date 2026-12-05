@@ -43,14 +43,21 @@ See the Layout section of `project-overview.md`. Adding an API area: a controlle
 - **Playwright PHP has no download API.** An init script records client-side downloads (`window.__downloads`); the download tests check that.
 - **In Playwright PHP, the `hasText` option of `locator()` is ignored**; use `->filter(['hasText' => ...])`.
 - **MySQL's collation ignores invisible characters when comparing strings**, so a padded username could match another account. `Username::normalize` is the single rule for names.
-- **MySQL stops foreign key cascades after 15 levels.** Folder deletes go level by level (`FolderGraph::deletionLevels`), as does deleting a user.
+- **MySQL stops foreign key cascades after 15 levels.** Emptying the bin (`FolderRepository::purgeBinned`) and deleting a user remove leaf folders first, round by round.
+- **Deletes are soft** (ADR 0010): every new read query must filter `deleted_at IS NULL`, and `FolderRepository::parents()` (the input of `FolderGraph`) only contains live folders.
 - **Rules that read the tree and then write need the per-user lock** (`UserRepository::lock`), otherwise two concurrent requests can both pass the cycle or depth check.
 - **A move is not an edit.** It must not change a note's `updated_at`, or the open note gets a false conflict.
 - **PHPUnit keeps finished tests in memory.** Tests release their PDO connection in `tearDown` (and run the cycle collector), or MySQL runs out of connections.
 - **`php-dev.ini` is needed** so PHP doesn't print its startup warning for oversized request bodies before any code runs.
 - **The global `main` CSS rule is a flex row** (app layout). Other pages that use `<main>` must override it (the login card does).
 - **One class per file.** PSR-4 only finds a class by its file name, so exceptions declared at the bottom of another file are not autoloadable.
-- A stray `php -S` left running (for example from a manual check) is harmless but easy to forget; stop it when done.
+- **Browser cache after a deploy:** ES module imports (`./tree.js`) can't carry `?v=`. Browsers that cached a module before static files got `Cache-Control: no-cache` keep a stale copy and fail with "doesn't provide an export named ..." until one hard reload (Cmd/Ctrl+Shift+R). New modules are revalidated every time.
+- **Open requests are last-request-wins** (`openRequest` in `editor.js`). New code that awaits the API and then changes the editor must check it is still the latest request.
+- **After editing `tools/codemirror/entry.js`** run `cd tools/codemirror && npm run build` and commit the rebuilt `public/static/notes/vendor/codemirror.bundle.js`. The editor languages and the preview highlighter share one language table there.
+- **Timeouts or hangs in all UI tests usually mean machine load**, not a bug (load averages above 20 made full runs hang for 25 minutes). Check `uptime`, wait, and re-run.
+- **macOS shell:** there is no `timeout` command (use `perl -e 'alarm N; exec @ARGV' cmd`), and `sed -i` needs `-i ''`.
+- **Playwright/Chromium quirks:** a drag onto a nested tree row needs one extra small mouse move before `dragover` fires; `history.back()` through `evaluate()` does not wait for a `confirm` dialog, use `page->page->goBack()`; in the compact layout the collapsed sidebar is `inert`, so open the overlay before clicking tree rows.
+- **Other sessions share the working tree and the test database.** Check `git branch --show-current` before committing, and commit or move your work before another session switches branches. A stray `php -S` left running (for example from a manual check) is harmless but easy to forget; stop it when done.
 
 ## Working with the agents
 Briefs for changes are written by the `issue-manager` agent into `docs/issues/` (finished ones move to `docs/issues/done/`). The `tester` agent writes failing tests first from a written contract and never edits application code. The `security` agent reviews and reports only.

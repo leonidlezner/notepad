@@ -9,13 +9,13 @@ Scope: local development only (`php -c php-dev.ini -S`, MySQL in Docker). Produc
 - `src/` (namespace `Notebook\`), grouped by role:
   - HTTP plumbing: `App` (wires everything and handles requests), `Router`, `Request`, `Response`, `SecurityHeaders`, `View`.
   - Auth: `Auth` (session login and CSRF check), `Sessions`, `UserRepository`, `Username`, `AuthController` (login, logout, rate limit), `PageController` (the notebook page).
-  - API: `ApiGuard` wraps every JSON route (401, 403, 405, and `ValidationFailed` and `NotFound` become 400 and 404). One controller per area: `TreeController`, `FolderController`, `NoteController`, `BulkController` (move and delete). `Input` validates request data, `Presenter` shapes the JSON.
+  - API: `ApiGuard` wraps every JSON route (401, 403, 405, and `ValidationFailed` and `NotFound` become 400 and 404). One controller per area: `TreeController`, `FolderController`, `NoteController`, `BulkController` (move and delete), `BinController` (list, read a binned note, restore, empty the bin). `Input` validates request data, `Presenter` shapes the JSON.
   - Tree rules: `FolderGraph` (pure, in memory: depth, ancestors, descendants, cycle and depth checks) and `BulkSelection` (which selected items really act). They need no database and are unit tested directly.
   - Data access: `FolderRepository`, `NoteRepository` (every query is owner-scoped; `ChunkedIds` splits long `IN` lists), `Database` (`connect`, `transaction`), `Migrator`, `Config`, `Uuid`.
   - To add an API area: write a controller with a `register(Router, ApiGuard)` method, add it in `App::registerApi()`, put new queries in a repository and new rules in a pure class like `FolderGraph`.
 - `templates/`: `index.php` (the page) and `login.php` (a dark card using the same `style.css` as the app; its rules are at the end of that file, under `/* Login page */`). Output is escaped with `View::e()`.
 - `migrations/*.sql`: the schema, applied in file order by `php bin/migrate.php` (`--test` for the test database).
-- `bin/`: `create-user.php`, `set-password.php`, `delete-user.php`, `migrate.php`.
+- `bin/`: `create-user.php`, `set-password.php`, `delete-user.php`, `migrate.php`, and the test helpers `test-ui.php` (parallel UI runner) and `test-changed.php` (runs the suites a change needs).
 - `docker-compose.yml` + `docker/mysql-init/`: MySQL 8.4 on `127.0.0.1:3307` with databases `notebook` and `notebook_test`. Configuration is in `.env` (see `.env.example`).
 - `tools/vendor/`: pins `marked` and `dompurify` (exact versions, lockfile with integrity hashes). Rebuild the vendored `marked.min.js` and `purify.min.js` with `cd tools/vendor && npm ci && npm run build` (needs Node); `tests/VendorFilesTest.php` checks that the files match the lockfile. The preview sanitizes with DOMPurify and forbids `<style>`.
 - `tools/codemirror/`: source of the CodeMirror bundle. Rebuild with `cd tools/codemirror && npm ci && npm run build` (needs Node). The output `public/static/notes/vendor/codemirror.bundle.js` is committed.
@@ -24,12 +24,12 @@ Scope: local development only (`php -c php-dev.ini -S`, MySQL in Docker). Produc
 
 ## Data model
 Tables (InnoDB, utf8mb4): `users`, `folders`, `notes`, `sessions`, `login_attempts`, `schema_migrations`.
-- `folders`: UUID `id` (`CHAR(36)`, v4 made in PHP), `owner_id`, optional `parent_id` (nested), `name` (max 255), `created_at`.
-- `notes`: UUID `id`, `owner_id`, optional `folder_id` (null means top level), `title` (max 255, default "Untitled"), `body` (`LONGTEXT`), `created_at`, `updated_at` (`DATETIME(6)`, UTC).
+- `folders`: UUID `id` (`CHAR(36)`, v4 made in PHP), `owner_id`, optional `parent_id` (nested), `name` (max 255), `created_at`, `deleted_at` (null while live; set on every item of a deleted subtree).
+- `notes`: UUID `id`, `owner_id`, optional `folder_id` (null means top level), `title` (max 255, default "Untitled"), `body` (`LONGTEXT`), `created_at`, `updated_at` (`DATETIME(6)`, UTC), `deleted_at` (null while live).
 - Foreign keys cascade: deleting a user removes everything of theirs, including the bin. Deleting a folder or note through the app is a soft delete (`deleted_at`, migration 004, see ADR 0010); binned items are removed for good only by "Empty bin" (`DELETE /api/bin/`).
 - Ownership, the cycle check and the depth cap are enforced in PHP (`FolderGraph`, `BulkSelection` and the controllers), not by the database.
 - Items sort by name or title, then creation time.
-- Folder creation, `/api/move/` and `/api/delete/` take a per-user lock (`SELECT ... FOR UPDATE` on the user row) inside their transaction, so two concurrent requests can't both pass the cycle or depth check. The frontend (`js/graph.js`) also guards `ancestorsOf` and `descendantFolderIds` against cycles.
+- Folder creation, single note and folder delete, `/api/move/`, `/api/delete/`, restore and empty bin take a per-user lock (`SELECT ... FOR UPDATE` on the user row) inside their transaction, so two concurrent requests can't both pass the cycle or depth check. The frontend (`js/graph.js`) also guards `ancestorsOf` and `descendantFolderIds` against cycles.
 - Folders can be nested at most 64 levels deep (`FolderGraph::MAX_DEPTH`); a deeper create or move gives 400. `/api/move/` checks cycles and depth in memory and moves with bulk `UPDATE`s, so its cost doesn't grow with depth.
 - `updated_at` is returned as ISO 8601 with microseconds and `+00:00`. The conflict check compares that exact string.
 
@@ -87,10 +87,11 @@ Other rules, in short:
   - When the tree loads, drafts of the user whose note no longer exists are deleted.
 
 ## Tests
-- API: PHPUnit in `tests/`, in-process against `notebook_test`: `vendor/bin/phpunit --no-coverage` (about 590 tests, about 3 min). Install with `composer install` after `docker compose up -d`.
-- UI: PHPUnit tests in `tests/Ui/` (testsuite `ui`, library `playwright-php/playwright`), headless Chromium against a `php -S` that each test class starts itself: `vendor/bin/phpunit --testsuite ui` (about 150 tests, about 2.5 min). Plain `vendor/bin/phpunit` runs only the API suite. Run `vendor/bin/playwright-install chromium firefox` once (Node 20+ is needed for the Playwright bridge); one double-click test also runs in Firefox. Fixtures use PDO (`Db`, `Folder`, `Note`, `User` in `tests/Ui/`). The library has no download API, so an init script records client-side downloads; `waitForFunction` is replaced by polling `evaluate()` because the CSP blocks eval.
+- API: PHPUnit in `tests/`, in-process against `notebook_test`: `vendor/bin/phpunit --no-coverage` (about 740 tests, about 2.5 min). Install with `composer install` after `docker compose up -d`. Fixture users come from `TestUsers` (password hash computed once per process) and alice's session is inserted directly, so only the login tests pay for hashing; `TestDatabase::reset` clears the tables with `DELETE` (auto-increment tables are truncated).
+- UI: PHPUnit tests in `tests/Ui/` (testsuite `ui`, library `playwright-php/playwright`), headless Chromium against one `php -S` per process: `php bin/test-ui.php` runs the classes in 3 parallel workers, each on its own database `notebook_test_N` (about 410 tests, about 1.3 min); `vendor/bin/phpunit --testsuite ui` runs them in one process (about 3.5 min). `openApp()` opens the app through a session cookie; `login()` uses the real form. Plain `vendor/bin/phpunit` runs only the API suite. Run `vendor/bin/playwright-install chromium firefox` once (Node 20+ is needed for the Playwright bridge); one double-click test also runs in Firefox. Fixtures use PDO (`Db`, `Folder`, `Note`, `User` in `tests/Ui/`). The library has no download API, so an init script records client-side downloads; `waitForFunction` is replaced by polling `evaluate()` because the CSP blocks eval.
+- `php bin/test-changed.php [--run]` prints (or runs) the suites a change needs: documentation only needs none, frontend files only the UI suite, everything else both.
 - Not covered: the native `beforeunload` tab-close warning, and the F2 shortcut.
-- Never run the two suites at the same time (they share `notebook_test`). Strategy: `adr/0006-test-strategy.md`; pitfalls: `development.md`.
+- Never run two commands on the same test database at once. Strategy: `adr/0006-test-strategy.md`; pitfalls: `development.md`.
 
 ## Known gaps
 - Moving items by touch or keyboard is not supported. Hovering a collapsed folder while dragging does not expand it.
@@ -99,4 +100,8 @@ Other rules, in short:
 - The conflict dialog can't show the server version next to yours.
 - Development defaults: the MySQL credentials are `notebook/notebook` and there is no production web server setup. See `deployment.md`.
 - No password-change page and no password policy beyond "not empty".
+- The bin has no per-item "delete permanently"; Empty bin removes everything, with no undo. There is no automatic purge of old binned items.
+- Preview highlighting has no language auto-detection, and the compact layout offers no split view.
+- The favicon is SVG only (no `/favicon.ico`).
+- Open findings of the code review (not fixed yet): creating a note while its folder is being deleted can leave a live note inside a binned folder, which Empty bin then removes (`NoteController::create` needs the per-user lock); note save and folder rename update by id without the owner and `deleted_at` check, and the `updated_at` conflict check is not atomic with the update; `rename` and `save` look the item up before validating the body (404 before 400); cancelling the discard prompt on Back/Forward pushes a history entry and drops the forward history; opening a note that was restored in another tab keeps the read-only copy (`openNote` returns early when `state.current.id === id`); the divider maths can produce NaN when the panes are not laid out; the restore response counts all live notes in the restored folders.
 - The old Django data was not migrated, and the old database file has been deleted.
