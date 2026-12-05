@@ -5,6 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Notebook</title>
+  <link rel="icon" type="image/svg+xml" href="<?= View::e(View::asset('/static/notes/favicon.svg')) ?>">
   <link rel="stylesheet" href="<?= View::e(View::asset('/static/notes/style.css')) ?>">
 </head>
 <body data-user-id="<?= (int) $userId ?>">
