@@ -80,6 +80,10 @@ function makeRow(type, id, text, depth, dirty, open) {
     row.appendChild(chevron);
     row.appendChild(makeIcon(open ? 'folder-open' : 'folder'));
   } else {
+    const spacer = document.createElement('span');
+    spacer.className = 'chevron-spacer';
+    spacer.setAttribute('aria-hidden', 'true');
+    row.appendChild(spacer);
     row.appendChild(makeIcon('note'));
   }
   const label = document.createElement('span');
