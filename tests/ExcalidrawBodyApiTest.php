@@ -44,6 +44,23 @@ final class ExcalidrawBodyApiTest extends ApiTestCase
         $this->assertSame(self::VALID, $this->noteRow($response->decoded()['id'])['body']);
     }
 
+    public function testSceneWithUnicodeTextIsStoredVerbatim(): void
+    {
+        $scene = json_encode([
+            'type' => 'excalidraw',
+            'version' => 2,
+            'source' => 'https://excalidraw.com',
+            'elements' => [['id' => 'txt-1', 'type' => 'text', 'text' => 'Grüße 日本語 ✓ 🙂', 'originalText' => 'Grüße 日本語 ✓ 🙂']],
+            'appState' => ['viewBackgroundColor' => '#ffffff', 'gridSize' => null],
+            'files' => [],
+        ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+
+        $response = $this->saveBoard($scene);
+
+        $this->assertSame(200, $response->status(), $response->body());
+        $this->assertSame($scene, $this->noteRow($response->decoded()['id'])['body']);
+    }
+
     public function testInvalidJsonBodyIsBadRequest(): void
     {
         $note = $this->insertNote('Board', null, null, '', null, null, 'excalidraw');

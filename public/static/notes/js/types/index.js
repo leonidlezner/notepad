@@ -9,14 +9,25 @@ export const TYPES = {
     createId: 'btn-new-note',
     createIcon: 'new-note',
     createLabel: 'New note',
+    downloadTitle: 'Download as Markdown',
     load: () => import('./markdown.js'),
+  },
+  excalidraw: {
+    label: 'drawing',
+    icon: 'drawing',
+    creatable: true,
+    createId: 'btn-new-drawing',
+    createIcon: 'new-drawing',
+    createLabel: 'New drawing',
+    downloadTitle: 'Download as .excalidraw file',
+    load: () => import('./excalidraw.js'),
   },
 };
 
 export const knownType = (type) => typeof type === 'string' && Object.hasOwn(TYPES, type);
 
 // Icon and label of a type; a type this version does not know gets a generic document.
-export const typeInfo = (type) => (knownType(type) ? TYPES[type] : { label: 'document', icon: 'document', creatable: false });
+export const typeInfo = (type) => (knownType(type) ? TYPES[type] : { label: 'document', icon: 'document', creatable: false, downloadTitle: 'Download' });
 
 const modules = new Map();
 

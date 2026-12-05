@@ -6,6 +6,7 @@ import { selectOnly, clearSelection, topLevelItems } from './selection.js';
 import { isDirty, refreshControls, confirmDiscardChanges, flushDraft, openNote, closeEditor } from './editor.js';
 import { renderTree } from './tree.js';
 import { loadBin } from './bin.js';
+import { typeInfo } from './types/index.js';
 
 export async function createDocument(type) {
   if (!confirmDiscardChanges()) return;
@@ -13,7 +14,7 @@ export async function createDocument(type) {
   const result = await api('POST', '/api/notes/', { folder: folderId, type });
   if (!result.ok) {
     flushDraft();
-    setStatus('Could not create the note', true);
+    setStatus('Could not create the document', true);
     return;
   }
   const note = result.data;
@@ -81,7 +82,7 @@ async function deleteSelection() {
   state.notes.filter((n) => folderIds.has(n.folder)).forEach((n) => noteIds.add(n.id));
   const hasDrafts = draftIds().some((id) => noteIds.has(id)) || (state.current && noteIds.has(state.current.id) && isDirty());
   const warning = hasDrafts ? '\n\nSome of these notes have unsaved changes, which will be lost.' : '';
-  if (!confirm(`Move ${noteIds.size} note(s) and ${folderIds.size} folder(s) to the bin? This includes everything inside the selected folders.${warning}`)) return;
+  if (!confirm(`Move ${noteIds.size} item(s) and ${folderIds.size} folder(s) to the bin? This includes everything inside the selected folders.${warning}`)) return;
   const result = await api('POST', '/api/delete/', { items: items.map(({ type, id }) => ({ type, id })) });
   if (!result.ok) {
     setStatus('Could not delete the selected items', true);
@@ -109,7 +110,7 @@ export async function deleteSelected() {
       await hooks.loadTree();
       return;
     }
-    if (!confirm(`Move the note "${note.title}" to the bin?`)) return;
+    if (!confirm(`Move the ${typeInfo(note.type).label} "${note.title}" to the bin?`)) return;
     const result = await api('DELETE', `/api/notes/${sel.id}/`);
     if (!result.ok) {
       setStatus('Could not delete the note', true);
@@ -129,7 +130,7 @@ export async function deleteSelected() {
       return;
     }
     const { folder_count: subfolders, note_count: notes } = info.data;
-    if (!confirm(`Move the folder "${folder.name}" and everything in it to the bin?\n\n${notes} note(s) and ${subfolders} subfolder(s) will be moved.`)) return;
+    if (!confirm(`Move the folder "${folder.name}" and everything in it to the bin?\n\n${notes} item(s) and ${subfolders} subfolder(s) will be moved.`)) return;
     const result = await api('DELETE', `/api/folders/${sel.id}/`);
     if (!result.ok) {
       setStatus('Could not delete the folder', true);

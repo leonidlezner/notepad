@@ -1,0 +1,16 @@
+{
+  "name": "notebook-vendor-libs",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Source of the vendored marked and DOMPurify files in public/static/notes/vendor/. Build: npm ci && npm run build",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "dompurify": "3.5.1",
+    "marked": "18.4.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

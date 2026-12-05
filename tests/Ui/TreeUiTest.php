@@ -157,6 +157,7 @@ final class TreeUiTest extends UiTestCase
         Note::create(owner: $this->user, title: 'Doomed');
         $this->openApp();
         $this->row('Doomed')->click();
+        $this->page->waitForSelector('#editor:not([hidden])');
         $this->page->click('#btn-delete');
         $this->page->waitForSelector('#editor[hidden]', ['state' => 'attached']);
         $this->assertSame(0, Note::count(deleted_at: null));
@@ -189,7 +190,7 @@ final class TreeUiTest extends UiTestCase
         $this->page->click('#btn-delete');
         $this->page->waitForFunction('document.querySelectorAll("#tree .row").length === 1');
         $message = $this->lastDialogMessage();
-        $this->assertStringContainsString('2 note(s)', $message);
+        $this->assertStringContainsString('2 item(s)', $message);
         $this->assertStringContainsString('1 subfolder(s)', $message);
         $this->assertSame(0, Folder::count(deleted_at: null));
         $this->assertSame(['Keep'], Note::column('title', deleted_at: null));

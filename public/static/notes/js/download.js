@@ -15,7 +15,8 @@ export function fileNameFor(title, extension = 'md') {
   name = name.slice(0, 100).trim().replace(/\.+$/, '');
   if (!name) name = 'Untitled';
   if (RESERVED_NAMES.test(name.split('.')[0])) name = `_${name}`;
-  return HAS_EXTENSION.test(name) ? name : `${name}.${extension}`;
+  const own = name.toLowerCase().endsWith(`.${extension.toLowerCase()}`);
+  return own || HAS_EXTENSION.test(name) ? name : `${name}.${extension}`;
 }
 
 export function downloadNote() {

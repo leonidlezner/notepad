@@ -4,7 +4,7 @@ import { readDraft, writeDraft, removeDraft } from './drafts.js';
 import { closeOverlay } from './sidebar.js';
 import { syncUrl, updateTitle } from './note-url.js';
 import { selectOnly, clearSelection } from './selection.js';
-import { knownType, loadType } from './types/index.js';
+import { knownType, loadType, typeInfo } from './types/index.js';
 import { buildTypeToolbar } from './toolbar.js';
 
 let autosaveTimer = null;
@@ -39,7 +39,7 @@ async function mountType(type) {
   el.documentContent.appendChild(container);
   const toolbar = buildTypeToolbar(module.toolbar || []);
   const record = { type, module, container, toolbar };
-  module.mount(container, host);
+  await module.mount(container, host);
   mounted.set(type, record);
   // CodeMirror estimates the height of a document it receives right after it was created (so scroll positions
   // drift while it measures); a frame between mounting and loading gives it the real metrics first.
@@ -47,32 +47,33 @@ async function mountType(type) {
   return record;
 }
 
-// Shows the type's content area and toolbar group, mounting its module on first use.
-async function activate(type) {
-  let record = mounted.get(type);
-  if (!record) {
-    if (!mounting.has(type)) mounting.set(type, mountType(type).finally(() => mounting.delete(type)));
-    record = await mounting.get(type);
-  }
-  for (const other of mounted.values()) other.container.hidden = other !== record;
-  el.toolbarType.replaceChildren(...record.toolbar.elements);
-  active = record;
-  record.toolbar.refresh();
-  return record;
-}
-
-// The module for a loaded document, or null (with a status message) when its type is unknown or cannot be loaded.
+// Mounts the type's module on first use (nothing changes on screen). Returns null, with a status message, when the
+// type is unknown or its module cannot be loaded.
 async function prepareType(type) {
   if (!knownType(type)) {
     setStatus('Unsupported document type', true);
     return null;
   }
   try {
-    return await activate(type);
+    let record = mounted.get(type);
+    if (!record) {
+      if (!mounting.has(type)) mounting.set(type, mountType(type).finally(() => mounting.delete(type)));
+      record = await mounting.get(type);
+    }
+    return record;
   } catch {
     setStatus('Could not load the editor for this document', true);
     return null;
   }
+}
+
+// Shows a mounted type's content area and toolbar elements (null: none).
+function switchTo(record) {
+  for (const other of mounted.values()) other.container.hidden = other !== record;
+  el.toolbarType.replaceChildren(...(record ? record.toolbar.elements : []));
+  el.download.title = record ? typeInfo(record.type).downloadTitle : 'Download';
+  active = record;
+  if (record) record.toolbar.refresh();
 }
 
 const content = () => (active ? active.module.getValue() : '');
@@ -164,20 +165,38 @@ export function closeEditor() {
   refreshControls();
 }
 
-// `record` comes from prepareType(). The saved body is taken in the module's canonical form, so a module that
-// rewrites its content on load does not show the document as changed.
+// `record` comes from prepareType(). Returns false, leaving everything as it was, when the module cannot load the
+// body (a module's load() must throw before it changes anything). The saved body is taken in the module's canonical
+// form, so a module that rewrites its content on load does not show the document as changed.
 function loadIntoEditor(record, note, fields) {
-  active = record;
+  const previous = active;
+  switchTo(record);
+  try {
+    record.module.load(note.body);
+  } catch {
+    switchTo(previous);
+    setStatus(`Could not open this ${typeInfo(note.type).label}`, true);
+    return false;
+  }
   state.current = { id: note.id, type: note.type, loadedAt: fields.loadedAt, savedTitle: note.title, savedBody: note.body, binned: !!note.deleted_at };
-  record.module.load(note.body);
   state.current.savedBody = record.module.getValue();
-  if (fields.body !== note.body) record.module.load(fields.body);
+  if (fields.body !== note.body) {
+    try {
+      record.module.load(fields.body);
+    } catch {
+      removeDraft(note.id);
+      fields = { title: note.title, body: note.body, loadedAt: note.updated_at };
+      state.current.loadedAt = fields.loadedAt;
+      setStatus('Could not restore the unsaved draft', true);
+    }
+  }
   setReadOnly(!!note.deleted_at);
   el.title.value = fields.title;
   flags.lastDirty = isDirty();
   showEditor(true);
   record.module.resize();
   updateTitle();
+  return true;
 }
 
 // Shows a note from the bin, read-only. The bin read route answers 404 for live, missing and foreign notes alike.
@@ -196,7 +215,7 @@ async function loadBinnedNote(id, nav, request) {
   if (request !== openRequest) return false;
   if (!record) return false;
   flushDraft();
-  loadIntoEditor(record, note, { title: note.title, body: note.body, loadedAt: note.updated_at });
+  if (!loadIntoEditor(record, note, { title: note.title, body: note.body, loadedAt: note.updated_at })) return false;
   clearSelection();
   syncUrl(nav);
   refreshControls();
@@ -243,7 +262,10 @@ export async function openNote(id, nav = 'push') {
       removeDraft(id);
     }
   }
-  loadIntoEditor(record, note, fields);
+  if (!loadIntoEditor(record, note, fields)) {
+    syncUrl('replace');
+    return false;
+  }
   if (nav === 'none' || (nav === 'replace' && !state.selection.size)) selectOnly('note', id);
   syncUrl(nav);
   refreshControls();
