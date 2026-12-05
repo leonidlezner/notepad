@@ -54,20 +54,6 @@ abstract class DatabaseTestCase extends TestCase
 
     private function truncateAllTables(): void
     {
-        $stmt = $this->pdo->query(
-            "SELECT TABLE_NAME FROM information_schema.TABLES
-             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE'
-               AND TABLE_NAME <> 'schema_migrations'"
-        );
-        $tables = $stmt->fetchAll(PDO::FETCH_COLUMN);
-
-        $this->pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
-        try {
-            foreach ($tables as $table) {
-                $this->pdo->exec('TRUNCATE TABLE `' . str_replace('`', '``', $table) . '`');
-            }
-        } finally {
-            $this->pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
-        }
+        TestDatabase::reset($this->pdo);
     }
 }
