@@ -16,7 +16,7 @@ final class Presenter
     /** @return array<string, mixed> */
     public static function noteSummary(array $row): array
     {
-        return ['id' => $row['id'], 'title' => $row['title'], 'folder' => $row['folder_id']];
+        return ['id' => $row['id'], 'title' => $row['title'], 'folder' => $row['folder_id'], 'type' => $row['type']];
     }
 
     /** @return array<string, mixed> */

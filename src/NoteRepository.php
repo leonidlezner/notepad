@@ -18,7 +18,7 @@ final class NoteRepository
     /** @return list<array<string, mixed>> summaries without bodies */
     public function all(int $owner): array
     {
-        $stmt = $this->pdo->prepare('SELECT id, folder_id, title FROM notes WHERE owner_id = ? AND deleted_at IS NULL ORDER BY title, created_at');
+        $stmt = $this->pdo->prepare('SELECT id, folder_id, title, type FROM notes WHERE owner_id = ? AND deleted_at IS NULL ORDER BY title, created_at');
         $stmt->execute([$owner]);
         return $stmt->fetchAll();
     }
@@ -26,7 +26,7 @@ final class NoteRepository
     /** @return array<string, mixed>|null */
     public function find(int $owner, string $id): ?array
     {
-        $stmt = $this->pdo->prepare('SELECT id, folder_id, title, body, updated_at FROM notes WHERE id = ? AND owner_id = ? AND deleted_at IS NULL');
+        $stmt = $this->pdo->prepare('SELECT id, folder_id, title, type, body, updated_at FROM notes WHERE id = ? AND owner_id = ? AND deleted_at IS NULL');
         $stmt->execute([$id, $owner]);
         $row = $stmt->fetch();
         return $row === false ? null : $row;
@@ -51,11 +51,11 @@ final class NoteRepository
         return $found;
     }
 
-    public function create(int $owner, ?string $folderId): string
+    public function create(int $owner, ?string $folderId, string $type = DocumentTypes::MARKDOWN): string
     {
         $id = Uuid::v4();
-        $this->pdo->prepare("INSERT INTO notes (id, owner_id, folder_id, title, body, created_at, updated_at) VALUES (?, ?, ?, 'Untitled', '', NOW(6), NOW(6))")
-            ->execute([$id, $owner, $folderId]);
+        $this->pdo->prepare("INSERT INTO notes (id, owner_id, folder_id, title, type, body, created_at, updated_at) VALUES (?, ?, ?, 'Untitled', ?, '', NOW(6), NOW(6))")
+            ->execute([$id, $owner, $folderId, $type]);
         return $id;
     }
 
@@ -93,7 +93,7 @@ final class NoteRepository
     public function binned(int $owner): array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT n.id, n.folder_id, n.title, n.deleted_at FROM notes n LEFT JOIN folders f ON f.id = n.folder_id '
+            'SELECT n.id, n.folder_id, n.title, n.type, n.deleted_at FROM notes n LEFT JOIN folders f ON f.id = n.folder_id '
             . 'WHERE n.owner_id = ? AND n.deleted_at IS NOT NULL '
             . 'AND (f.id IS NULL OR f.deleted_at IS NULL OR f.deleted_at <> n.deleted_at) '
             . 'ORDER BY n.deleted_at DESC, n.title, n.created_at'
@@ -105,7 +105,7 @@ final class NoteRepository
     /** @return array<string, mixed>|null a binned note, top-level in the bin or not */
     public function findBinned(int $owner, string $id): ?array
     {
-        $stmt = $this->pdo->prepare('SELECT id, folder_id, title, body, updated_at, deleted_at FROM notes WHERE id = ? AND owner_id = ? AND deleted_at IS NOT NULL');
+        $stmt = $this->pdo->prepare('SELECT id, folder_id, title, type, body, updated_at, deleted_at FROM notes WHERE id = ? AND owner_id = ? AND deleted_at IS NOT NULL');
         $stmt->execute([$id, $owner]);
         $row = $stmt->fetch();
         return $row === false ? null : $row;

@@ -1,13 +1,15 @@
 // Keeps the editor and the preview scrolled to the same place, in both directions.
 // The first visible source line of the editor is the reference; the preview block that came from it is aligned to
 // the top of the preview, interpolated inside long blocks. Without a block map the scroll percentage is used.
-import { el, userId } from './state.js';
+import { userId } from './state.js';
 import { previewTopForLine, lineForPreviewTop, scrollFraction, scrollTopForFraction } from './scroll-map.js';
 
 const storageKey = `notebook:${userId}:scroll-sync`;
 const QUIET_MS = 150;
 
 let editor = null;
+let previewPane = null;
+let onChange = () => {};
 let enabled = readEnabled();
 let blocks = null;
 let ignorePreviewUntil = 0;
@@ -22,7 +24,7 @@ function readEnabled() {
 }
 
 function scrollerOf(pane) {
-  return pane === 'editor' ? editor.scroller() : el.preview;
+  return pane === 'editor' ? editor.scroller() : previewPane;
 }
 
 // Called after a programmatic scroll: the scroll event it causes must not be treated as the user scrolling.
@@ -47,8 +49,8 @@ function setScrollTop(pane, value) {
 
 function previewBlocks() {
   if (blocks) return blocks;
-  const base = el.preview.getBoundingClientRect().top - el.preview.scrollTop;
-  blocks = [...el.preview.querySelectorAll(':scope > [data-line-start]')].map((node) => {
+  const base = previewPane.getBoundingClientRect().top - previewPane.scrollTop;
+  blocks = [...previewPane.querySelectorAll(':scope > [data-line-start]')].map((node) => {
     const rect = node.getBoundingClientRect();
     return {
       startLine: Number(node.dataset.lineStart),
@@ -65,7 +67,7 @@ const atEnd = (scroller) => scroller.scrollHeight > scroller.clientHeight && scr
 
 function syncPreviewFromEditor() {
   const source = editor.scroller();
-  const preview = el.preview;
+  const preview = previewPane;
   if (atTop(source)) return setScrollTop('preview', 0);
   if (atEnd(source)) return setScrollTop('preview', preview.scrollHeight);
   const target = previewTopForLine(editor.topLine(), previewBlocks());
@@ -76,7 +78,7 @@ function syncPreviewFromEditor() {
 
 function syncEditorFromPreview() {
   const source = editor.scroller();
-  const preview = el.preview;
+  const preview = previewPane;
   if (atTop(preview)) return setScrollTop('editor', 0);
   if (atEnd(preview)) return setScrollTop('editor', source.scrollHeight);
   const line = lineForPreviewTop(preview.scrollTop, previewBlocks());
@@ -98,8 +100,8 @@ function onPreviewScroll() {
   syncEditorFromPreview();
 }
 
-function showState() {
-  el.syncScroll.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+export function isScrollSyncEnabled() {
+  return enabled;
 }
 
 function setEnabled(value) {
@@ -107,7 +109,7 @@ function setEnabled(value) {
   try {
     localStorage.setItem(storageKey, enabled ? '1' : '0');
   } catch { /* the choice just won't be remembered */ }
-  showState();
+  onChange();
   if (enabled) alignPreview();
 }
 
@@ -131,11 +133,16 @@ export function resetScroll() {
   setScrollTop('preview', 0);
 }
 
-export function initScrollSync(editorHandle) {
+export function toggleScrollSync() {
+  setEnabled(!enabled);
+}
+
+// `onToggle` runs when sync scrolling is switched on or off (so the toolbar button can follow).
+export function initScrollSync(editorHandle, previewElement, onToggle) {
   editor = editorHandle;
-  showState();
+  previewPane = previewElement;
+  onChange = onToggle;
   editor.scroller().addEventListener('scroll', onEditorScroll, { passive: true });
-  el.preview.addEventListener('scroll', onPreviewScroll, { passive: true });
-  el.syncScroll.addEventListener('click', () => setEnabled(!enabled));
-  new ResizeObserver(() => { blocks = null; }).observe(el.preview);
+  previewPane.addEventListener('scroll', onPreviewScroll, { passive: true });
+  new ResizeObserver(() => { blocks = null; }).observe(previewPane);
 }

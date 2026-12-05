@@ -7,11 +7,11 @@ import { downloadNote } from './download.js';
 import { renderTree } from './tree.js';
 import { noteIdFromPath } from './note-url.js';
 import { restoreView, clearView } from './view-state.js';
-import { initViewMode } from './view-mode.js';
+import { initCreateButtons } from './toolbar.js';
 import { initBin, loadBin } from './bin.js';
 import { initDividers } from './dividers.js';
 import { initSidebar, isOverlayOpen, closeOverlay } from './sidebar.js';
-import { createNote, createFolder, renameSelected, deleteSelected } from './actions.js';
+import { createDocument, createFolder, renameSelected, deleteSelected } from './actions.js';
 
 async function loadTree() {
   const result = await api('GET', '/api/tree/');
@@ -38,7 +38,6 @@ hooks.refreshControls = refreshControls;
 el.title.addEventListener('input', onEdit);
 el.save.addEventListener('click', () => save());
 el.download.addEventListener('click', downloadNote);
-el.newNote.addEventListener('click', createNote);
 el.newFolder.addEventListener('click', createFolder);
 el.rename.addEventListener('click', renameSelected);
 el.del.addEventListener('click', deleteSelected);
@@ -50,7 +49,7 @@ document.addEventListener('keydown', (event) => {
   } else if (event.key === 'Escape' && isOverlayOpen()) {
     closeOverlay();
   } else if (event.key === 'Escape') {
-    const inField = event.target.closest && event.target.closest('#title, #editor-host');
+    const inField = event.target.closest && event.target.closest('#title, .type-content');
     if (!inField && state.selection.size) {
       clearSelection();
       refreshControls();
@@ -102,7 +101,7 @@ el.logout.addEventListener('submit', (event) => {
   clearView();
 });
 
-initViewMode();
+initCreateButtons(createDocument);
 initSidebar();
 initBin();
 initDividers();

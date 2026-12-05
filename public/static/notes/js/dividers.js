@@ -36,16 +36,6 @@ function applySidebar() {
   el.sidebar.style.width = isCompact() ? '' : `${clampSidebar(sidebarWidth)}px`;
 }
 
-function applySplit() {
-  const ratio = clampSplit(split);
-  el.panes.style.setProperty('--split-editor', `${ratio}fr`);
-  el.panes.style.setProperty('--split-preview', `${1 - ratio}fr`);
-}
-
-function paneSpace() {
-  return el.panes.getBoundingClientRect().width - el.paneDivider.getBoundingClientRect().width;
-}
-
 // Wires a divider: mouse drag, arrow keys and double-click reset. `move(pointerX, grab)` and `step(direction)` change the size.
 function wire(divider, { move, step, reset, store }) {
   divider.addEventListener('mousedown', (event) => {
@@ -88,14 +78,30 @@ export function initDividers() {
     },
     store: () => save(sidebarWidthKey, clampSidebar(sidebarWidth)),
   });
-  wire(el.paneDivider, {
+  onLayoutChange(applySidebar);
+  window.addEventListener('resize', applySidebar);
+  applySidebar();
+}
+
+// The editor | preview divider belongs to the Markdown module; it calls this when it mounts.
+export function initPaneDivider({ panes, divider, editorHost }) {
+  const paneSpace = () => panes.getBoundingClientRect().width - divider.getBoundingClientRect().width;
+  const applySplit = () => {
+    const ratio = clampSplit(split);
+    panes.style.setProperty('--split-editor', `${ratio}fr`);
+    panes.style.setProperty('--split-preview', `${1 - ratio}fr`);
+  };
+  wire(divider, {
     move: (x, grab) => {
-      split = clampSplit((x - grab - el.panes.getBoundingClientRect().left) / paneSpace());
+      const space = paneSpace();
+      if (space <= 0) return;
+      split = clampSplit((x - grab - panes.getBoundingClientRect().left) / space);
       applySplit();
     },
     step: (direction) => {
-      const editorWidth = el.editorHost.getBoundingClientRect().width + direction * KEY_STEP;
-      split = clampSplit(editorWidth / paneSpace());
+      const space = paneSpace();
+      if (space <= 0) return;
+      split = clampSplit((editorHost.getBoundingClientRect().width + direction * KEY_STEP) / space);
       applySplit();
     },
     reset: () => {
@@ -104,8 +110,5 @@ export function initDividers() {
     },
     store: () => save(splitKey, clampSplit(split)),
   });
-  onLayoutChange(applySidebar);
-  window.addEventListener('resize', applySidebar);
-  applySidebar();
   applySplit();
 }

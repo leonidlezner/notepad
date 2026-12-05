@@ -1,11 +1,11 @@
 import { el, state } from './state.js';
-import { body } from './editor.js';
+import { activeDownload } from './editor.js';
 
 // A title that already ends in a short extension (report.txt) is used as the file name.
 const HAS_EXTENSION = /[^.]\.[A-Za-z0-9]{1,5}$/;
 const RESERVED_NAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 
-export function fileNameFor(title) {
+export function fileNameFor(title, extension = 'md') {
   let name = title
     .replace(/[\/\\:*?"<>|\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
     .replace(/\s+/g, ' ')
@@ -15,15 +15,16 @@ export function fileNameFor(title) {
   name = name.slice(0, 100).trim().replace(/\.+$/, '');
   if (!name) name = 'Untitled';
   if (RESERVED_NAMES.test(name.split('.')[0])) name = `_${name}`;
-  return HAS_EXTENSION.test(name) ? name : `${name}.md`;
+  return HAS_EXTENSION.test(name) ? name : `${name}.${extension}`;
 }
 
 export function downloadNote() {
-  if (!state.current) return;
-  const blob = new Blob([body.value], { type: 'text/markdown;charset=utf-8' });
+  const file = state.current && activeDownload();
+  if (!file) return;
+  const blob = new Blob([file.content], { type: file.mime });
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
-  link.download = fileNameFor(el.title.value);
+  link.download = fileNameFor(el.title.value, file.extension);
   document.body.appendChild(link);
   link.click();
   link.remove();

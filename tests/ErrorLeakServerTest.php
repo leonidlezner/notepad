@@ -225,6 +225,22 @@ final class ErrorLeakServerTest extends DatabaseTestCase
         return preg_match('/(?:^|[;\s,])session=([0-9a-f]{64})(?:;|$)/', $setCookie, $m) ? $m[1] : null;
     }
 
+    public function testOversizedExcalidrawBodyIsRejectedWith413(): void
+    {
+        $this->startServer(withIni: true);
+        $session = $this->loginOverHttp();
+        $body = '{"title":"board","type":"excalidraw","body":"' . str_repeat('a', self::OVERSIZED_BYTES) . '"}';
+
+        $response = $this->send('POST', '/api/notes/', [
+            'Content-Type' => 'application/json',
+            'Cookie' => "session={$session['cookie']}",
+            'X-CSRF-Token' => $session['csrf'],
+        ], $body);
+
+        $this->assertSame(413, $response['status'], substr($response['body'], 0, 300));
+        $this->assertSame(['error' => 'request too large'], json_decode($response['body'], true));
+    }
+
     public function testOversizedBodyIsRejectedWith413JsonAndSecurityHeaders(): void
     {
         $this->startServer(withIni: true);

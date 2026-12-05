@@ -3,30 +3,10 @@ import { draftIds } from './drafts.js';
 import { isSelected, selectOnly, pruneSelection, toggleSelection, selectRange } from './selection.js';
 import { isDirty, refreshControls, confirmDiscardChanges, openNote } from './editor.js';
 import { saveView } from './view-state.js';
+import { makeIcon } from './icons.js';
+import { typeInfo, knownType } from './types/index.js';
+import { setStatus } from './api.js';
 import { onDragStart, onDragEnd, onFolderDragOver, onDrop } from './dragdrop.js';
-
-const ICON_PATHS = {
-  chevron: '<path d="m9 18 6-6-6-6"/>',
-  folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
-  'folder-open': '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>',
-  note: '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
-};
-
-export function makeIcon(name, extraClass) {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('width', '16');
-  svg.setAttribute('height', '16');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '2');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('class', `icon icon-${name}${extraClass ? ' ' + extraClass : ''}`);
-  svg.innerHTML = ICON_PATHS[name];
-  return svg;
-}
 
 export function renderTree() {
   el.tree.textContent = '';
@@ -54,14 +34,14 @@ export function renderTree() {
       if (open) addLevel(folder.id, depth + 1, container);
     });
     state.notes.filter((n) => n.folder === parentId).forEach((note) => {
-      container.appendChild(makeRow('note', note.id, note.title, depth, dirtyIds.has(note.id)));
+      container.appendChild(makeRow('note', note.id, note.title, depth, dirtyIds.has(note.id), false, note.type));
     });
   };
   addLevel(null, 0, list);
   el.tree.appendChild(list);
 }
 
-function makeRow(type, id, text, depth, dirty, open) {
+function makeRow(type, id, text, depth, dirty, open, docType) {
   const li = document.createElement('li');
   const row = document.createElement('div');
   row.className = 'row';
@@ -84,7 +64,7 @@ function makeRow(type, id, text, depth, dirty, open) {
     spacer.className = 'chevron-spacer';
     spacer.setAttribute('aria-hidden', 'true');
     row.appendChild(spacer);
-    row.appendChild(makeIcon('note'));
+    row.appendChild(makeIcon(typeInfo(docType).icon));
   }
   const label = document.createElement('span');
   label.className = 'label';
@@ -134,6 +114,11 @@ function toggleFolder(id) {
 }
 
 async function onRowClick(type, id) {
+  const entry = type === 'note' ? state.notes.find((n) => n.id === id) : null;
+  if (entry && !knownType(entry.type)) {
+    setStatus('Unsupported document type', true);
+    return;
+  }
   const opensOtherNote = type === 'note' && !(state.current && state.current.id === id);
   if (opensOtherNote && !confirmDiscardChanges()) return;
   selectOnly(type, id);

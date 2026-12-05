@@ -134,7 +134,7 @@ button svg { display: block; }
 main { position: relative; }
 @media (max-width: 767.98px) {
   #toolbar { overflow-x: auto; }
-  #toolbar > * { flex: none; }
+  #toolbar > *, #toolbar-create > *, #toolbar-type > * { flex: none; }
   #toolbar .spacer { flex: 1 0 8px; }
   #toolbar button { min-width: 40px; min-height: 40px; }
   #btn-sidebar { position: sticky; left: 0; z-index: 1; background: #333; }
@@ -184,3 +184,9 @@ main { position: relative; }
 @media (max-width: 767.98px) {
   #sidebar-divider, #pane-divider { display: none; }
 }
+
+/* Document types: the toolbar groups and content areas of the type modules (see js/types/) */
+#toolbar-create, #toolbar-type { display: flex; align-items: center; gap: 6px; }
+#toolbar-type[hidden] { display: none; }
+#document-content, .type-content { flex: 1; display: flex; min-width: 0; min-height: 0; }
+.type-content[hidden] { display: none; }
