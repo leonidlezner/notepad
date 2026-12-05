@@ -2,7 +2,7 @@ import { el, state, flags, hooks } from './state.js';
 import { api, setStatus } from './api.js';
 import { draftIds, liveDraftIds, removeDraft, removeOrphanDrafts } from './drafts.js';
 import { clearSelection } from './selection.js';
-import { refreshControls, onEdit, save, flushDraft, openNote, cancelAutosave, confirmDiscardChanges, closeEditor } from './editor.js';
+import { refreshControls, onEdit, save, flushDraft, openNote, cancelAutosave, confirmDiscardChanges, closeEditor, cancelPendingOpen } from './editor.js';
 import { downloadNote } from './download.js';
 import { renderTree } from './tree.js';
 import { noteIdFromPath } from './note-url.js';
@@ -63,6 +63,7 @@ document.addEventListener('keydown', (event) => {
 });
 
 window.addEventListener('popstate', async () => {
+  cancelPendingOpen();
   const id = noteIdFromPath();
   const currentId = state.current ? state.current.id : null;
   if (id === currentId) return;
