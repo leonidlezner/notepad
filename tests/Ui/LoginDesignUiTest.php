@@ -158,7 +158,7 @@ final class LoginDesignUiTest extends UiTestCase
         $this->page->waitForSelector('p.error');
 
         $loaded = $this->page->evaluate(
-            "() => [...document.styleSheets].some(s => s.href && s.href.endsWith('/static/notes/style.css') && s.cssRules.length > 0)"
+            "() => [...document.styleSheets].some(s => s.href && new URL(s.href).pathname.endsWith('/static/notes/style.css') && s.cssRules.length > 0)"
         );
         $this->assertTrue($loaded, 'style.css must be linked and parsed');
 

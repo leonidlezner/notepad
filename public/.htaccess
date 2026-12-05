@@ -20,3 +20,10 @@ Options -Indexes
   php_flag display_errors off
   php_flag log_errors on
 </IfModule>
+
+# Static files are revalidated on every request (ES module imports can't carry a version query). Needs mod_headers.
+<IfModule mod_headers.c>
+  <FilesMatch "\.(js|css)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>

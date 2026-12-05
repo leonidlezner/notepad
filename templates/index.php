@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Notebook</title>
-  <link rel="stylesheet" href="/static/notes/style.css">
+  <link rel="stylesheet" href="<?= View::e(View::asset('/static/notes/style.css')) ?>">
 </head>
 <body data-user-id="<?= (int) $userId ?>">
   <header id="toolbar">
@@ -55,9 +55,9 @@
     </section>
     <section id="empty">Select a note or create a new one.</section>
   </main>
-  <script src="/static/notes/vendor/marked.min.js"></script>
-  <script src="/static/notes/vendor/purify.min.js"></script>
-  <script src="/static/notes/vendor/codemirror.bundle.js"></script>
-  <script type="module" src="/static/notes/js/main.js"></script>
+  <script src="<?= View::e(View::asset('/static/notes/vendor/marked.min.js')) ?>"></script>
+  <script src="<?= View::e(View::asset('/static/notes/vendor/purify.min.js')) ?>"></script>
+  <script src="<?= View::e(View::asset('/static/notes/vendor/codemirror.bundle.js')) ?>"></script>
+  <script type="module" src="<?= View::e(View::asset('/static/notes/js/main.js')) ?>"></script>
 </body>
 </html>

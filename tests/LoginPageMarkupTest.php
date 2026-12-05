@@ -18,7 +18,7 @@ final class LoginPageMarkupTest extends AppTestCase
         $html = $this->loginPage($this->makeApp(), null)[0]->body();
 
         $this->assertMatchesRegularExpression(
-            '/<link[^>]*rel="stylesheet"[^>]*href="\/static\/notes\/style\.css"[^>]*>|<link[^>]*href="\/static\/notes\/style\.css"[^>]*rel="stylesheet"[^>]*>/',
+            '/<link[^>]*rel="stylesheet"[^>]*href="\/static\/notes\/style\.css(\?v=\d+)?"[^>]*>|<link[^>]*href="\/static\/notes\/style\.css(\?v=\d+)?"[^>]*rel="stylesheet"[^>]*>/',
             $html,
         );
     }
