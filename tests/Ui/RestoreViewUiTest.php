@@ -52,7 +52,7 @@ final class RestoreViewUiTest extends SelectionUiTestCase
         $this->assertSame('deep text', $this->bodyText());
     }
 
-    public function test02MultiSelectionAnchorAndOpenNoteSurviveReload(): void
+    public function test02OpenNoteBecomesTheOnlySelectionAfterReloadAndIsTheAnchor(): void
     {
         for ($i = 1; $i <= 5; $i++) {
             Note::create(owner: $this->user, title: "N$i", body: "body $i");
@@ -66,9 +66,9 @@ final class RestoreViewUiTest extends SelectionUiTestCase
 
         $this->reloadTree();
         $this->row('N1')->waitFor();
-        $this->assertSame(['N2', 'N3'], $this->sortedSelectedNames());
+        $this->assertSame(['N2'], $this->sortedSelectedNames());
         $this->assertSame('N2', $this->page->inputValue('#title'));
-        // Anchor must still be N2: shift-click N5 selects N2..N5, not N3..N5.
+        // Anchor is N2: shift-click N5 selects N2..N5, not N3..N5.
         $this->shiftClick('N5');
         $this->assertSame(['N2', 'N3', 'N4', 'N5'], $this->sortedSelectedNames());
     }
