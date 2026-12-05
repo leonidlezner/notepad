@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Notebook\Tests;
 
 /**
- * Deleting a folder must only remove that folder and its content. Notes and folders on the same
- * level (root or the same parent) must survive, on both DELETE /api/folders/<id>/ and POST /api/delete/.
+ * Deleting a folder must only bin that folder and its content. Notes and folders on the same
+ * level (root or the same parent) must stay alive, on both DELETE /api/folders/<id>/ and POST /api/delete/.
  */
 final class SiblingsSurviveDeleteApiTest extends BulkApiTestCase
 {
@@ -24,9 +24,9 @@ final class SiblingsSurviveDeleteApiTest extends BulkApiTestCase
         $response = $this->deleteFolderEndpoint($folder);
 
         $this->assertSame(204, $response->status(), $response->body());
-        $this->assertNotNull($this->noteRow($rootNote), 'root note must survive');
-        $this->assertNull($this->folderRow($folder));
-        $this->assertSame(1, $this->noteCount());
+        $this->assertNoteAlive($rootNote, 'root note must survive');
+        $this->assertFolderBinned($folder);
+        $this->assertSame(1, $this->liveNoteCount());
     }
 
     public function testRootNoteSurvivesDeleteBulkEndpoint(): void
@@ -39,8 +39,8 @@ final class SiblingsSurviveDeleteApiTest extends BulkApiTestCase
 
         $this->assertSame(200, $response->status(), $response->body());
         $this->assertSame(['deleted' => ['folders' => 1, 'notes' => 0]], $response->decoded());
-        $this->assertNotNull($this->noteRow($rootNote), 'root note must survive');
-        $this->assertSame(1, $this->noteCount());
+        $this->assertNoteAlive($rootNote, 'root note must survive');
+        $this->assertSame(1, $this->liveNoteCount());
     }
 
     public function testRootSiblingFolderSurvivesDeleteFolderEndpoint(): void
@@ -53,10 +53,10 @@ final class SiblingsSurviveDeleteApiTest extends BulkApiTestCase
         $response = $this->deleteFolderEndpoint($target);
 
         $this->assertSame(204, $response->status(), $response->body());
-        $this->assertNotNull($this->folderRow($sibling), 'sibling folder must survive');
-        $this->assertNotNull($this->noteRow($siblingNote), 'note in sibling folder must survive');
-        $this->assertSame(1, $this->folderCount());
-        $this->assertSame(1, $this->noteCount());
+        $this->assertFolderAlive($sibling, 'sibling folder must survive');
+        $this->assertNoteAlive($siblingNote, 'note in sibling folder must survive');
+        $this->assertSame(1, $this->liveFolderCount());
+        $this->assertSame(1, $this->liveNoteCount());
     }
 
     public function testRootSiblingFolderSurvivesDeleteBulkEndpoint(): void
@@ -68,9 +68,9 @@ final class SiblingsSurviveDeleteApiTest extends BulkApiTestCase
         $response = $this->delete([$this->item('folder', $target)]);
 
         $this->assertSame(200, $response->status(), $response->body());
-        $this->assertNotNull($this->folderRow($sibling), 'sibling folder must survive');
-        $this->assertNotNull($this->noteRow($siblingNote), 'note in sibling folder must survive');
-        $this->assertSame(1, $this->folderCount());
+        $this->assertFolderAlive($sibling, 'sibling folder must survive');
+        $this->assertNoteAlive($siblingNote, 'note in sibling folder must survive');
+        $this->assertSame(1, $this->liveFolderCount());
     }
 
     public function testSeveralFoldersDeletedTogetherLeaveOtherRootItems(): void
@@ -87,12 +87,12 @@ final class SiblingsSurviveDeleteApiTest extends BulkApiTestCase
 
         $this->assertSame(200, $response->status(), $response->body());
         $this->assertSame(['deleted' => ['folders' => 2, 'notes' => 0]], $response->decoded());
-        $this->assertNull($this->folderRow($a));
-        $this->assertNull($this->folderRow($b));
-        $this->assertNotNull($this->folderRow($c), 'unselected sibling folder must survive');
-        $this->assertNotNull($this->noteRow($cNote));
-        $this->assertNotNull($this->noteRow($rootNote), 'root note must survive');
-        $this->assertSame(2, $this->noteCount());
+        $this->assertFolderBinned($a);
+        $this->assertFolderBinned($b);
+        $this->assertFolderAlive($c, 'unselected sibling folder must survive');
+        $this->assertNoteAlive($cNote);
+        $this->assertNoteAlive($rootNote, 'root note must survive');
+        $this->assertSame(2, $this->liveNoteCount());
     }
 
     public function testFolderPlusNoteDeletedTogetherLeaveOtherRootNotes(): void
@@ -106,10 +106,10 @@ final class SiblingsSurviveDeleteApiTest extends BulkApiTestCase
 
         $this->assertSame(200, $response->status(), $response->body());
         $this->assertSame(['deleted' => ['folders' => 1, 'notes' => 1]], $response->decoded());
-        $this->assertNull($this->noteRow($inside));
-        $this->assertNull($this->noteRow($selectedNote));
-        $this->assertNotNull($this->noteRow($keep), 'unselected root note must survive');
-        $this->assertSame(1, $this->noteCount());
+        $this->assertNoteBinned($inside);
+        $this->assertNoteBinned($selectedNote);
+        $this->assertNoteAlive($keep, 'unselected root note must survive');
+        $this->assertSame(1, $this->liveNoteCount());
     }
 
     public function testNestedSubfolderDeleteKeepsParentNotesAndFolders(): void
@@ -124,13 +124,13 @@ final class SiblingsSurviveDeleteApiTest extends BulkApiTestCase
         $response = $this->deleteFolderEndpoint($target);
 
         $this->assertSame(204, $response->status(), $response->body());
-        $this->assertNotNull($this->folderRow($parent));
-        $this->assertNotNull($this->noteRow($parentNote), 'note in parent folder must survive');
-        $this->assertNotNull($this->folderRow($sibling), 'sibling subfolder must survive');
-        $this->assertNotNull($this->noteRow($siblingNote));
-        $this->assertNull($this->folderRow($target));
+        $this->assertFolderAlive($parent);
+        $this->assertNoteAlive($parentNote, 'note in parent folder must survive');
+        $this->assertFolderAlive($sibling, 'sibling subfolder must survive');
+        $this->assertNoteAlive($siblingNote);
+        $this->assertFolderBinned($target);
         $this->assertSame($parent, $this->folderRow($sibling)['parent_id']);
-        $this->assertSame(2, $this->noteCount());
+        $this->assertSame(2, $this->liveNoteCount());
     }
 
     public function testNestedSubfolderBulkDeleteKeepsParentNotesAndFolders(): void
@@ -144,10 +144,10 @@ final class SiblingsSurviveDeleteApiTest extends BulkApiTestCase
         $response = $this->delete([$this->item('folder', $target)]);
 
         $this->assertSame(200, $response->status(), $response->body());
-        $this->assertNotNull($this->noteRow($parentNote), 'note in parent folder must survive');
-        $this->assertNotNull($this->folderRow($sibling), 'sibling subfolder must survive');
-        $this->assertNotNull($this->noteRow($siblingNote));
-        $this->assertSame(2, $this->folderCount());
+        $this->assertNoteAlive($parentNote, 'note in parent folder must survive');
+        $this->assertFolderAlive($sibling, 'sibling subfolder must survive');
+        $this->assertNoteAlive($siblingNote);
+        $this->assertSame(2, $this->liveFolderCount());
     }
 
     public function testSameNamedRootFoldersAreDistinct(): void
@@ -160,10 +160,10 @@ final class SiblingsSurviveDeleteApiTest extends BulkApiTestCase
         $response = $this->deleteFolderEndpoint($first);
 
         $this->assertSame(204, $response->status(), $response->body());
-        $this->assertNull($this->folderRow($first));
-        $this->assertNull($this->noteRow($firstNote));
-        $this->assertNotNull($this->folderRow($second), 'same-named sibling folder must survive');
-        $this->assertNotNull($this->noteRow($secondNote));
+        $this->assertFolderBinned($first);
+        $this->assertNoteBinned($firstNote);
+        $this->assertFolderAlive($second, 'same-named sibling folder must survive');
+        $this->assertNoteAlive($secondNote);
     }
 
     public function testSameNamedNestedFoldersAreDistinct(): void
@@ -177,10 +177,10 @@ final class SiblingsSurviveDeleteApiTest extends BulkApiTestCase
         $response = $this->delete([$this->item('folder', $a)]);
 
         $this->assertSame(200, $response->status(), $response->body());
-        $this->assertNull($this->folderRow($a));
-        $this->assertNotNull($this->folderRow($b), 'same-named sibling subfolder must survive');
-        $this->assertNotNull($this->noteRow($bNote));
-        $this->assertNotNull($this->noteRow($parentNote));
+        $this->assertFolderBinned($a);
+        $this->assertFolderAlive($b, 'same-named sibling subfolder must survive');
+        $this->assertNoteAlive($bNote);
+        $this->assertNoteAlive($parentNote);
     }
 
     public function testSameTitleNoteAndFolderAreNotConfused(): void
@@ -192,6 +192,6 @@ final class SiblingsSurviveDeleteApiTest extends BulkApiTestCase
         $response = $this->deleteFolderEndpoint($folder);
 
         $this->assertSame(204, $response->status(), $response->body());
-        $this->assertNotNull($this->noteRow($sameTitleNote), 'note with the folder name must survive');
+        $this->assertNoteAlive($sameTitleNote, 'note with the folder name must survive');
     }
 }

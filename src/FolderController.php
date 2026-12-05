@@ -69,10 +69,7 @@ final class FolderController
         $folder = $this->own($owner, $params['id']);
         Database::transaction($this->pdo, function () use ($owner, $folder): void {
             $this->users->lock($owner);
-            $graph = FolderGraph::fromParents($this->folders->parents($owner));
-            foreach ($graph->deletionLevels([$folder['id']]) as $level) {
-                $this->folders->delete($owner, $level);
-            }
+            $this->folders->delete($owner, [$folder['id']]);
         });
         return new Response(204);
     }

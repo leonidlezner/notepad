@@ -1,5 +1,5 @@
 import { EditorView, basicSetup } from 'codemirror';
-import { EditorState } from '@codemirror/state';
+import { Compartment, EditorState } from '@codemirror/state';
 import { markdown } from '@codemirror/lang-markdown';
 import { LanguageDescription } from '@codemirror/language';
 import { oneDark } from '@codemirror/theme-one-dark';
@@ -35,6 +35,7 @@ const codeLanguages = [
 window.NotebookEditor = {
   create({ parent, doc = '', onChange }) {
     let silent = false;
+    const readOnly = new Compartment();
     const view = new EditorView({
       parent,
       state: EditorState.create({
@@ -44,6 +45,7 @@ window.NotebookEditor = {
           markdown({ codeLanguages }),
           oneDark,
           EditorView.lineWrapping,
+          readOnly.of([]),
           EditorView.contentAttributes.of({ id: 'body', 'aria-label': 'Body', spellcheck: 'false' }),
           EditorView.updateListener.of((u) => { if (u.docChanged && !silent && onChange) onChange(); }),
         ],
@@ -59,6 +61,7 @@ window.NotebookEditor = {
         });
         silent = false;
       },
+      setReadOnly: (value) => view.dispatch({ effects: readOnly.reconfigure(value ? [EditorState.readOnly.of(true), EditorView.editable.of(false)] : []) }),
       focus: () => view.focus(),
       scroller: () => view.scrollDOM,
       // The first visible source line as a float: the integer part is the line number (1-based), the fraction the position inside it.

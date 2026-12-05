@@ -160,6 +160,7 @@ final class ServerUnreachableUiTest extends UiTestCase
         $this->goOnline();
         $this->page->click('#btn-delete');
         $this->page->waitForFunction('document.querySelectorAll("#tree .row").length === 0');
-        $this->assertSame(0, Note::count());
+        $this->assertSame(0, Note::count(deleted_at: null));
+        $this->assertSame(1, Note::count(binned: true));
     }
 }

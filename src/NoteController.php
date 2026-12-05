@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Notebook;
 
+use PDO;
+
 final class NoteController
 {
-    public function __construct(private FolderRepository $folders, private NoteRepository $notes)
+    public function __construct(private PDO $pdo, private FolderRepository $folders, private NoteRepository $notes, private UserRepository $users)
     {
     }
 
@@ -52,7 +54,10 @@ final class NoteController
     private function delete(Request $request, int $owner, array $params): Response
     {
         $note = $this->own($owner, $params['id']);
-        $this->notes->delete($owner, [$note['id']]);
+        Database::transaction($this->pdo, function () use ($owner, $note): void {
+            $this->users->lock($owner);
+            $this->notes->delete($owner, [$note['id']]);
+        });
         return new Response(204);
     }
 

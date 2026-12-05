@@ -213,7 +213,7 @@ final class NoteRepositoryTest extends DatabaseTestCase
         $this->assertSame(600, (int) $this->pdo->query("SELECT COUNT(*) FROM notes WHERE folder_id = '$target'")->fetchColumn());
     }
 
-    public function testDeleteRemovesOwnersNotesOnly(): void
+    public function testDeleteBinsOwnersNotesOnly(): void
     {
         $alice = $this->user('alice');
         $bob = $this->user('bob');
@@ -222,8 +222,9 @@ final class NoteRepositoryTest extends DatabaseTestCase
 
         $this->repo()->delete($alice, [$mine, $bobsNote]);
 
-        $this->assertNull($this->row($mine));
-        $this->assertNotNull($this->row($bobsNote));
+        $this->assertNotNull($this->row($mine));
+        $this->assertNotNull($this->row($mine)['deleted_at']);
+        $this->assertNull($this->row($bobsNote)['deleted_at']);
     }
 
     public function testDeleteChunksMoreThan500Ids(): void
@@ -236,7 +237,8 @@ final class NoteRepositoryTest extends DatabaseTestCase
 
         $this->repo()->delete($alice, $ids);
 
-        $this->assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM notes')->fetchColumn());
+        $this->assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM notes WHERE deleted_at IS NULL')->fetchColumn());
+        $this->assertSame(600, (int) $this->pdo->query('SELECT COUNT(*) FROM notes WHERE deleted_at IS NOT NULL')->fetchColumn());
     }
 
     public function testCountInFoldersCountsDirectNotesOnlyForOwner(): void

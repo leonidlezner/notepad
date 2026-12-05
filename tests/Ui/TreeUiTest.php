@@ -159,7 +159,8 @@ final class TreeUiTest extends UiTestCase
         $this->row('Doomed')->click();
         $this->page->click('#btn-delete');
         $this->page->waitForSelector('#editor[hidden]', ['state' => 'attached']);
-        $this->assertSame(0, Note::count());
+        $this->assertSame(0, Note::count(deleted_at: null));
+        $this->assertSame(1, Note::count(binned: true));
         $this->assertSame(0, $this->row('Doomed')->count());
         $this->assertStringContainsString('Doomed', $this->lastDialogMessage());
     }
@@ -190,8 +191,8 @@ final class TreeUiTest extends UiTestCase
         $message = $this->lastDialogMessage();
         $this->assertStringContainsString('2 note(s)', $message);
         $this->assertStringContainsString('1 subfolder(s)', $message);
-        $this->assertSame(0, Folder::count());
-        $this->assertSame(['Keep'], Note::column('title'));
+        $this->assertSame(0, Folder::count(deleted_at: null));
+        $this->assertSame(['Keep'], Note::column('title', deleted_at: null));
     }
 
     public function testDeletingFolderClosesOpenNoteInside(): void
@@ -205,6 +206,6 @@ final class TreeUiTest extends UiTestCase
         $this->row('F')->locator('.label')->click();
         $this->page->click('#btn-delete');
         $this->page->waitForSelector('#editor[hidden]', ['state' => 'attached']);
-        $this->assertSame(0, Note::count());
+        $this->assertSame(0, Note::count(deleted_at: null));
     }
 }

@@ -25,6 +25,12 @@ final class Database
         ]);
     }
 
+    /** The database clock (UTC) as a DATETIME(6) string; one value stamps everything binned by one request. */
+    public static function now(PDO $pdo): string
+    {
+        return (string) $pdo->query('SELECT NOW(6)')->fetchColumn();
+    }
+
     /**
      * Runs the callback in a transaction: commits and returns its result, or rolls back and rethrows.
      * Transactions don't nest.
