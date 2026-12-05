@@ -20,7 +20,7 @@ function collapsed() {
 
 function show() {
   const isCollapsed = collapsed();
-  el.tree.toggleAttribute('inert', isCollapsed);
+  el.sidebar.toggleAttribute('inert', isCollapsed);
   el.sidebarBackdrop.hidden = !(isCompact() && overlayOpen);
   el.sidebarToggle.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
   el.sidebarToggle.setAttribute('aria-pressed', isCollapsed ? 'false' : 'true');

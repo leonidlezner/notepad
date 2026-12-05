@@ -54,7 +54,8 @@ final class FolderCycleDataUiTest extends UiTestCase
         $this->row('Normal')->click();
         $this->page->click('#btn-delete');
         $this->row('Normal')->waitFor(['state' => 'detached']);
-        $this->assertSame(0, Folder::count(name: 'Normal'));
+        $this->assertSame(0, Folder::count(name: 'Normal', deleted_at: null));
+        $this->assertSame(1, Folder::count(name: 'Normal', binned: true));
         $this->assertSame(2, $this->page->evaluate('() => 1 + 1'));
 
         $this->page->click('#btn-new-note');

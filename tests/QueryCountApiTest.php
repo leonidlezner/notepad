@@ -78,7 +78,7 @@ final class QueryCountApiTest extends BulkApiTestCase
             $statements,
             "delete sent $statements statements for 100 items"
         );
-        $this->assertSame(0, $this->folderCount());
-        $this->assertSame(0, $this->noteCount());
+        $this->assertSame(0, $this->liveFolderCount());
+        $this->assertSame(0, $this->liveNoteCount());
     }
 }

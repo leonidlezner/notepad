@@ -47,6 +47,10 @@ abstract class Model
         $clauses = [];
         $params = [];
         foreach ($lookups as $key => $value) {
+            if ($key === 'binned') {
+                $clauses[] = $value ? '`deleted_at` IS NOT NULL' : '`deleted_at` IS NULL';
+                continue;
+            }
             $column = match ($key) {
                 'pk' => 'id',
                 'owner', 'folder', 'parent' => $key . '_id',

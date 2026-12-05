@@ -29,7 +29,7 @@ final class SiblingsSurviveDeleteUiTest extends SelectionUiTestCase
 
     private function assertFolderExists(string $name, bool $inTree = true): void
     {
-        $this->assertSame(1, Folder::count(name: $name), "folder '$name' must survive in the database");
+        $this->assertSame(1, Folder::count(name: $name, deleted_at: null), "folder '$name' must survive in the database");
         if ($inTree) {
             $this->assertSame(1, $this->row($name)->count(), "folder '$name' must stay in the tree");
         }
@@ -37,7 +37,7 @@ final class SiblingsSurviveDeleteUiTest extends SelectionUiTestCase
 
     private function assertNoteExists(string $title, bool $inTree = true): void
     {
-        $this->assertSame(1, Note::count(title: $title), "note '$title' must survive in the database");
+        $this->assertSame(1, Note::count(title: $title, deleted_at: null), "note '$title' must survive in the database");
         if ($inTree) {
             $this->assertSame(1, $this->row($title)->count(), "note '$title' must stay in the tree");
         }
@@ -45,13 +45,15 @@ final class SiblingsSurviveDeleteUiTest extends SelectionUiTestCase
 
     private function assertFolderGone(string $name): void
     {
-        $this->assertSame(0, Folder::count(name: $name), "folder '$name' must be deleted from the database");
+        $this->assertSame(1, Folder::count(name: $name, binned: true), "folder '$name' must be moved to the bin");
+        $this->assertSame(0, Folder::count(name: $name, deleted_at: null), "folder '$name' must not be alive");
         $this->assertSame(0, $this->row($name)->count(), "folder '$name' must leave the tree");
     }
 
     private function assertNoteGone(string $title): void
     {
-        $this->assertSame(0, Note::count(title: $title), "note '$title' must be deleted from the database");
+        $this->assertSame(1, Note::count(title: $title, binned: true), "note '$title' must be moved to the bin");
+        $this->assertSame(0, Note::count(title: $title, deleted_at: null), "note '$title' must not be alive");
         $this->assertSame(0, $this->row($title)->count(), "note '$title' must leave the tree");
     }
 
@@ -76,8 +78,8 @@ final class SiblingsSurviveDeleteUiTest extends SelectionUiTestCase
         $this->assertFolderExists('Sibling');
         $this->assertNoteExists('SiblingNote', false);
         $this->assertNoteExists('Root');
-        $this->assertSame(1, Folder::count());
-        $this->assertSame(2, Note::count());
+        $this->assertSame(1, Folder::count(deleted_at: null));
+        $this->assertSame(2, Note::count(deleted_at: null));
     }
 
     public function testCtrlClickTwoFoldersDeletesOnlyThoseTwo(): void
@@ -219,8 +221,6 @@ final class SiblingsSurviveDeleteUiTest extends SelectionUiTestCase
         $q = Folder::create(owner: $this->user, name: 'Q');
         Note::create(owner: $this->user, title: 'QNote', folder: $q);
         Note::create(owner: $this->user, title: 'Root');
-        $notesBefore = Note::count();
-        $foldersBefore = Folder::count();
         $this->openApp();
         $this->row('P')->click();
         $this->ctrlClick('Q');
@@ -228,10 +228,10 @@ final class SiblingsSurviveDeleteUiTest extends SelectionUiTestCase
 
         $confirms = $this->confirmMessages();
         $this->assertCount(1, $confirms);
-        $this->assertStringContainsString('4 notes', $confirms[0]);
-        $this->assertStringContainsString('3 folders', $confirms[0]);
-        $this->assertSame(4, $notesBefore - Note::count());
-        $this->assertSame(3, $foldersBefore - Folder::count());
+        $this->assertStringContainsString('4 note(s)', $confirms[0]);
+        $this->assertStringContainsString('3 folder(s)', $confirms[0]);
+        $this->assertSame(4, Note::count(binned: true));
+        $this->assertSame(3, Folder::count(binned: true));
         $this->assertNoteExists('Root');
     }
 

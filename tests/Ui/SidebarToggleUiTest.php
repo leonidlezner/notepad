@@ -7,8 +7,8 @@ namespace Notebook\Tests\Ui;
 /**
  * Collapsible sidebar and compact layout (docs/issues/mobile-collapsible-sidebar.md).
  *
- * Assumed selectors: #btn-sidebar (toggle, first toolbar button, aria-controls="tree", aria-expanded),
- * #tree (inert when collapsed), #sidebar-backdrop (overlay backdrop, compact only).
+ * Assumed selectors: #btn-sidebar (toggle, first toolbar button, aria-controls="sidebar", aria-expanded),
+ * #sidebar (aside around #tree and the bin; inert when collapsed), #sidebar-backdrop (overlay backdrop, compact only).
  * Storage: "notebook:<userId>:sidebar" (value not asserted, only presence and changes).
  * Breakpoint: 768px window width, compact below.
  */
@@ -24,7 +24,7 @@ final class SidebarToggleUiTest extends UiTestCase
     }
     JS;
 
-    private const TREE_INERT = '(() => { const t = document.getElementById("tree"); return !!t && t.hasAttribute("inert"); })()';
+    private const SIDEBAR_INERT = '(() => { const t = document.getElementById("sidebar"); return !!t && t.hasAttribute("inert"); })()';
 
     private function sidebarKey(): string
     {
@@ -63,23 +63,23 @@ final class SidebarToggleUiTest extends UiTestCase
 
     private function assertSidebarOpen(string $context): void
     {
-        $this->assertTrue($this->visible('#tree'), "$context: #tree must be visible");
-        $this->assertFalse((bool) $this->page->evaluate(self::TREE_INERT), "$context: #tree must not be inert");
+        $this->assertTrue($this->visible('#sidebar'), "$context: #sidebar must be visible");
+        $this->assertFalse((bool) $this->page->evaluate(self::SIDEBAR_INERT), "$context: #sidebar must not be inert");
         $this->assertSame('true', $this->expanded(), "$context: aria-expanded");
     }
 
     private function assertSidebarClosed(string $context): void
     {
-        $this->assertFalse($this->visible('#tree'), "$context: #tree must not be visible");
-        $this->assertTrue((bool) $this->page->evaluate(self::TREE_INERT), "$context: #tree must be inert");
+        $this->assertFalse($this->visible('#sidebar'), "$context: #sidebar must not be visible");
+        $this->assertTrue((bool) $this->page->evaluate(self::SIDEBAR_INERT), "$context: #sidebar must be inert");
         $this->assertSame('false', $this->expanded(), "$context: aria-expanded");
     }
 
     private function openNote(string $title): void
     {
-        if ((bool) $this->page->evaluate(self::TREE_INERT)) {
+        if ((bool) $this->page->evaluate(self::SIDEBAR_INERT)) {
             $this->toggle()->click();
-            $this->page->waitForFunction('document.getElementById("tree").getClientRects().length > 0');
+            $this->page->waitForFunction('document.getElementById("sidebar").getClientRects().length > 0');
         }
         $this->row($title)->click();
         $this->page->waitForFunction('document.getElementById("title").value === ' . json_encode($title));
@@ -105,12 +105,12 @@ final class SidebarToggleUiTest extends UiTestCase
         $this->openAppAt(600);
         $this->openNote('Alpha');
         $this->toggle()->click();
-        $this->page->waitForFunction('document.getElementById("tree").getClientRects().length > 0');
+        $this->page->waitForFunction('document.getElementById("sidebar").getClientRects().length > 0');
     }
 
     private function sidebarClosesSoon(): void
     {
-        $this->page->waitForFunction('document.getElementById("tree").hasAttribute("inert")', null, 2000);
+        $this->page->waitForFunction('document.getElementById("sidebar").hasAttribute("inert")', null, 2000);
     }
 
     private function editorHostWidth(): float
@@ -123,7 +123,7 @@ final class SidebarToggleUiTest extends UiTestCase
         $this->openAppAt(1280);
         $first = $this->page->evaluate('() => document.querySelector("#toolbar button")?.id ?? ""');
         $this->assertSame('btn-sidebar', $first, 'toggle must be the first toolbar button');
-        $this->assertSame('tree', (string) $this->toggle()->getAttribute('aria-controls'));
+        $this->assertSame('sidebar', (string) $this->toggle()->getAttribute('aria-controls'));
         $this->assertSame('true', $this->expanded(), 'default is open at wide width');
         $this->assertNotSame('', (string) $this->toggle()->getAttribute('aria-label'));
     }
@@ -136,13 +136,13 @@ final class SidebarToggleUiTest extends UiTestCase
         $openWidth = $this->editorHostWidth();
 
         $this->toggle()->click();
-        $this->page->waitForFunction('document.getElementById("tree").hasAttribute("inert")');
+        $this->page->waitForFunction('document.getElementById("sidebar").hasAttribute("inert")');
         $this->assertSidebarClosed('after first click');
         $this->assertGreaterThan($openWidth, $this->editorHostWidth(), 'content must widen when the sidebar is hidden');
         $this->assertFalse($this->visible('#sidebar-backdrop'), 'no overlay at wide width');
 
         $this->toggle()->click();
-        $this->page->waitForFunction('!document.getElementById("tree").hasAttribute("inert")');
+        $this->page->waitForFunction('!document.getElementById("sidebar").hasAttribute("inert")');
         $this->assertSidebarOpen('after second click');
         $this->assertEqualsWithDelta($openWidth, $this->editorHostWidth(), 1.0, 'content returns to its width');
     }
@@ -153,7 +153,7 @@ final class SidebarToggleUiTest extends UiTestCase
         $this->assertNull($this->storedValue($this->sidebarKey()), 'nothing stored before the user toggles');
 
         $this->toggle()->click();
-        $this->page->waitForFunction('document.getElementById("tree").hasAttribute("inert")');
+        $this->page->waitForFunction('document.getElementById("sidebar").hasAttribute("inert")');
         $stored = $this->storedValue($this->sidebarKey());
         $this->assertNotNull($stored, 'toggle must persist under notebook:<userId>:sidebar');
 
@@ -176,7 +176,7 @@ final class SidebarToggleUiTest extends UiTestCase
         $this->assertSidebarClosed('767px is compact');
 
         $this->setWidth(768);
-        $this->page->waitForFunction('document.getElementById("tree").getClientRects().length > 0');
+        $this->page->waitForFunction('document.getElementById("sidebar").getClientRects().length > 0');
         $this->assertSidebarOpen('768px is wide and default is open');
     }
 
@@ -198,7 +198,7 @@ final class SidebarToggleUiTest extends UiTestCase
         $this->openNote('Alpha');
         $editorBefore = $this->page->evaluate('() => document.getElementById("editor-host").getBoundingClientRect().toJSON()');
         $this->toggle()->click();
-        $this->page->waitForFunction('document.getElementById("tree").getClientRects().length > 0');
+        $this->page->waitForFunction('document.getElementById("sidebar").getClientRects().length > 0');
         $this->assertSidebarOpen('overlay open');
         $this->assertTrue($this->visible('#sidebar-backdrop'), 'overlay must have a backdrop');
         $this->assertSame($editorBefore, $this->page->evaluate('() => document.getElementById("editor-host").getBoundingClientRect().toJSON()'), 'editor must not move');
@@ -413,11 +413,11 @@ final class SidebarToggleUiTest extends UiTestCase
         $this->reloadApp();
         $this->openNote('Alpha');
         $this->toggle()->click();
-        $this->page->waitForFunction('document.getElementById("tree").hasAttribute("inert")');
+        $this->page->waitForFunction('document.getElementById("sidebar").hasAttribute("inert")');
         $this->toggle()->click();
-        $this->page->waitForFunction('!document.getElementById("tree").hasAttribute("inert")');
+        $this->page->waitForFunction('!document.getElementById("sidebar").hasAttribute("inert")');
         $this->toggle()->click();
-        $this->page->waitForFunction('document.getElementById("tree").hasAttribute("inert")');
+        $this->page->waitForFunction('document.getElementById("sidebar").hasAttribute("inert")');
         $note->refreshFromDb();
         $updatedBefore = $note->updatedAt;
         $this->page->fill('#body', 'unsaved');

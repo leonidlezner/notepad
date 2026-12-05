@@ -194,7 +194,7 @@ final class FolderRepositoryTest extends DatabaseTestCase
         $this->assertSame(600, $moved);
     }
 
-    public function testDeleteRemovesFoldersAndCascadesToSubfoldersAndNotes(): void
+    public function testDeleteBinsFoldersSubfoldersAndNotesWithOneTimestamp(): void
     {
         $alice = $this->user('alice');
         $top = $this->folder($alice, null, 'Top');
@@ -204,10 +204,21 @@ final class FolderRepositoryTest extends DatabaseTestCase
 
         $this->repo()->delete($alice, [$top]);
 
-        $this->assertFalse($this->folderExists($top));
-        $this->assertFalse($this->folderExists($sub));
-        $this->assertSame(0, (int) $this->pdo->query("SELECT COUNT(*) FROM notes WHERE id = '$note'")->fetchColumn());
-        $this->assertTrue($this->folderExists($keep));
+        $stamps = [$this->deletedAt('folders', $top), $this->deletedAt('folders', $sub), $this->deletedAt('notes', $note)];
+        foreach ($stamps as $stamp) {
+            $this->assertNotNull($stamp);
+        }
+        $this->assertCount(1, array_unique($stamps), 'the subtree shares one deleted_at');
+        $this->assertTrue($this->folderExists($top), 'soft delete keeps the row');
+        $this->assertNull($this->deletedAt('folders', $keep));
+    }
+
+    private function deletedAt(string $table, string $id): ?string
+    {
+        $stmt = $this->pdo->prepare("SELECT deleted_at FROM $table WHERE id = ?");
+        $stmt->execute([$id]);
+        $value = $stmt->fetchColumn();
+        return $value === false || $value === null ? null : (string) $value;
     }
 
     public function testDeleteIsOwnerScoped(): void
@@ -219,6 +230,7 @@ final class FolderRepositoryTest extends DatabaseTestCase
         $this->repo()->delete($alice, [$bobsFolder]);
 
         $this->assertTrue($this->folderExists($bobsFolder));
+        $this->assertNull($this->deletedAt('folders', $bobsFolder));
     }
 
     public function testDeleteChunksMoreThan500Ids(): void
@@ -231,7 +243,8 @@ final class FolderRepositoryTest extends DatabaseTestCase
 
         $this->repo()->delete($alice, $ids);
 
-        $this->assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM folders')->fetchColumn());
+        $this->assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM folders WHERE deleted_at IS NULL')->fetchColumn());
+        $this->assertSame(600, (int) $this->pdo->query('SELECT COUNT(*) FROM folders WHERE deleted_at IS NOT NULL')->fetchColumn());
     }
 
     public function testDeleteWithEmptyArrayIsNoOp(): void

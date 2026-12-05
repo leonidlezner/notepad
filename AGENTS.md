@@ -24,7 +24,7 @@
 
 - API errors are always JSON. Another user's item returns 404, exactly like a missing one. The check order is login (401), CSRF (403), method (405), then validation, then 404.
 - Usernames go through `Username::normalize` everywhere. Unknown usernames are checked against `UserRepository::DUMMY_HASH`. Passwords are never echoed.
-- A move never changes a note's `updated_at`. Folder deletes go level by level (`FolderGraph::deletionLevels`).
+- A move never changes a note's `updated_at`. Deletes are soft (`deleted_at`, ADR 0010): every read query filters `deleted_at IS NULL`. The permanent delete (`DELETE /api/bin/`) removes leaf folders first (MySQL stops cascades after 15 levels).
 - Details and reasons: `docs/adr/0003-security-model.md`.
 
 ## Grilling

@@ -179,13 +179,83 @@ abstract class ApiTestCase extends AppTestCase
         return $row === false ? null : $row;
     }
 
+    /** All folder rows, binned ones included. */
     protected function folderCount(): int
     {
         return (int) $this->pdo->query('SELECT COUNT(*) FROM folders')->fetchColumn();
     }
 
+    /** All note rows, binned ones included. */
     protected function noteCount(): int
     {
         return (int) $this->pdo->query('SELECT COUNT(*) FROM notes')->fetchColumn();
+    }
+
+    /** Folder rows that are not in the bin. */
+    protected function liveFolderCount(): int
+    {
+        return (int) $this->pdo->query('SELECT COUNT(*) FROM folders WHERE deleted_at IS NULL')->fetchColumn();
+    }
+
+    /** Note rows that are not in the bin. */
+    protected function liveNoteCount(): int
+    {
+        return (int) $this->pdo->query('SELECT COUNT(*) FROM notes WHERE deleted_at IS NULL')->fetchColumn();
+    }
+
+    /** The row must still exist and be binned (deleted_at set). */
+    protected function assertFolderBinned(string $id, string $message = ''): void
+    {
+        $row = $this->folderRow($id);
+        $this->assertNotNull($row, "folder $id row must still exist $message");
+        $this->assertNotNull($row['deleted_at'] ?? null, "folder $id must be binned $message");
+    }
+
+    protected function assertNoteBinned(string $id, string $message = ''): void
+    {
+        $row = $this->noteRow($id);
+        $this->assertNotNull($row, "note $id row must still exist $message");
+        $this->assertNotNull($row['deleted_at'] ?? null, "note $id must be binned $message");
+    }
+
+    /** The row must exist and be alive (deleted_at NULL). */
+    protected function assertFolderAlive(string $id, string $message = ''): void
+    {
+        $row = $this->folderRow($id);
+        $this->assertNotNull($row, "folder $id row must exist $message");
+        $this->assertNull($row['deleted_at'] ?? null, "folder $id must be alive $message");
+    }
+
+    protected function assertNoteAlive(string $id, string $message = ''): void
+    {
+        $row = $this->noteRow($id);
+        $this->assertNotNull($row, "note $id row must exist $message");
+        $this->assertNull($row['deleted_at'] ?? null, "note $id must be alive $message");
+    }
+
+    /** deleted_at of a folder or note row as stored ('Y-m-d H:i:s.u'), or null when alive or missing. */
+    protected function deletedAt(string $table, string $id): ?string
+    {
+        $stmt = $this->pdo->prepare("SELECT deleted_at FROM $table WHERE id = ?");
+        $stmt->execute([$id]);
+        $value = $stmt->fetchColumn();
+        return $value === false || $value === null ? null : (string) $value;
+    }
+
+    /** Sets deleted_at on rows directly, to build bin states with chosen timestamps. */
+    protected function setDeletedAt(string $table, array $ids, string $deletedAt): void
+    {
+        if ($ids === []) {
+            return;
+        }
+        $marks = implode(', ', array_fill(0, count($ids), '?'));
+        $this->pdo->prepare("UPDATE $table SET deleted_at = ? WHERE id IN ($marks)")
+            ->execute([$deletedAt, ...$ids]);
+    }
+
+    /** A row's updated_at in the API's ISO form, as used for the updated_at field of PUT. */
+    protected function isoOf(string $dbTimestamp): string
+    {
+        return str_replace(' ', 'T', $dbTimestamp) . '+00:00';
     }
 }

@@ -88,14 +88,17 @@ final class FolderApiTest extends ApiTestCase
     {
         $root = $this->insertFolder('Root');
         $child = $this->insertFolder('Child', $root);
-        $this->insertNote('N', $child);
+        $note = $this->insertNote('N', $child);
 
         $response = $this->api('DELETE', "/api/folders/$root/");
 
         $this->assertSame(204, $response->status());
         $this->assertSame('', $response->body());
-        $this->assertSame(0, $this->folderCount());
-        $this->assertSame(0, $this->noteCount());
+        $this->assertFolderBinned($root);
+        $this->assertFolderBinned($child);
+        $this->assertNoteBinned($note);
+        $this->assertSame(0, $this->liveFolderCount());
+        $this->assertSame(0, $this->liveNoteCount());
     }
 
     public function testFoldersCollectionRejectsGetWithMethodNotAllowed(): void

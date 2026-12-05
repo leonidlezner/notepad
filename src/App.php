@@ -55,7 +55,8 @@ final class App
         $notes = new NoteRepository($this->pdo);
         (new TreeController($folders, $notes))->register($this->router, $guard);
         (new FolderController($this->pdo, $folders, $notes, $this->users))->register($this->router, $guard);
-        (new NoteController($folders, $notes))->register($this->router, $guard);
+        (new NoteController($this->pdo, $folders, $notes, $this->users))->register($this->router, $guard);
+        (new BinController($this->pdo, $folders, $notes, $this->users))->register($this->router, $guard);
         (new BulkController($this->pdo, $folders, $notes, $this->users))->register($this->router, $guard);
     }
 

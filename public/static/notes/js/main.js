@@ -5,9 +5,10 @@ import { clearSelection } from './selection.js';
 import { refreshControls, onEdit, save, flushDraft, openNote, cancelAutosave, confirmDiscardChanges, closeEditor } from './editor.js';
 import { downloadNote } from './download.js';
 import { renderTree } from './tree.js';
-import { noteIdFromPath, syncUrl } from './note-url.js';
+import { noteIdFromPath } from './note-url.js';
 import { restoreView, clearView } from './view-state.js';
 import { initViewMode } from './view-mode.js';
+import { initBin, loadBin } from './bin.js';
 import { initSidebar, isOverlayOpen, closeOverlay } from './sidebar.js';
 import { createNote, createFolder, renameSelected, deleteSelected } from './actions.js';
 
@@ -20,15 +21,13 @@ async function loadTree() {
   state.folders = result.data.folders;
   state.notes = result.data.notes;
   removeOrphanDrafts();
+  await loadBin();
   const urlNoteId = flags.viewRestored ? null : noteIdFromPath();
   const restoreNoteId = flags.viewRestored ? null : restoreView(urlNoteId);
   renderTree();
   refreshControls();
   if (restoreNoteId) await openNote(restoreNoteId, 'replace');
-  else if (urlNoteId) {
-    setStatus('Note not found', true);
-    syncUrl('replace');
-  }
+  else if (urlNoteId) await openNote(urlNoteId, 'replace');
 }
 
 hooks.renderTree = renderTree;
@@ -103,5 +102,6 @@ el.logout.addEventListener('submit', (event) => {
 
 initViewMode();
 initSidebar();
+initBin();
 refreshControls();
 loadTree();

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Notebook\Tests;
 
 /**
- * Deleting folders nested deeper than MySQL's 15-level cascade limit (error 3008).
- * DELETE /api/folders/{id}/ and POST /api/delete/ must remove the whole subtree and its notes.
+ * Binning folders nested deeper than MySQL's 15-level cascade limit (error 3008).
+ * DELETE /api/folders/{id}/ and POST /api/delete/ must bin the whole subtree and its notes.
  */
 final class DeepDeleteApiTest extends BulkApiTestCase
 {
@@ -35,14 +35,14 @@ final class DeepDeleteApiTest extends BulkApiTestCase
         return compact('chain', 'notes', 'bobChain', 'bobNote', 'other', 'otherNote');
     }
 
-    /** Asserts that nothing of the given fixture below (and including) the top folder is left, and the others are untouched. */
+    /** Asserts that the whole chain and its notes are binned (rows kept), and the others are untouched. */
     private function assertWholeChainGone(array $fixture): void
     {
         foreach ($fixture['chain'] as $folder) {
-            $this->assertNull($this->folderRow($folder), "folder $folder should be gone");
+            $this->assertFolderBinned($folder);
         }
         foreach ($fixture['notes'] as $label => $note) {
-            $this->assertNull($this->noteRow($note), "$label note should be gone");
+            $this->assertNoteBinned($note, "($label note)");
         }
         $this->assertNotNull($this->folderRow($fixture['other']), 'unrelated folder must stay');
         $this->assertNotNull($this->noteRow($fixture['otherNote']), 'unrelated note must stay');
@@ -52,7 +52,7 @@ final class DeepDeleteApiTest extends BulkApiTestCase
         $this->assertNotNull($this->noteRow($fixture['bobNote']), 'bob\'s note must stay');
     }
 
-    public function testDeleteFolderEndpointRemovesFortyDeepChainAndItsNotes(): void
+    public function testDeleteFolderEndpointBinsFortyDeepChainAndItsNotes(): void
     {
         $fixture = $this->deepFixture(40);
 
@@ -62,7 +62,7 @@ final class DeepDeleteApiTest extends BulkApiTestCase
         $this->assertWholeChainGone($fixture);
     }
 
-    public function testDeleteFolderEndpointRemovesSixtyFourDeepChainAndItsNotes(): void
+    public function testDeleteFolderEndpointBinsSixtyFourDeepChainAndItsNotes(): void
     {
         $fixture = $this->deepFixture(64);
 
@@ -72,7 +72,7 @@ final class DeepDeleteApiTest extends BulkApiTestCase
         $this->assertWholeChainGone($fixture);
     }
 
-    public function testBulkDeleteOfTopFolderOf40DeepChainReturnsCountsAndRemovesChain(): void
+    public function testBulkDeleteOfTopFolderOf40DeepChainReturnsCountsAndBinsChain(): void
     {
         $fixture = $this->deepFixture(40);
 
@@ -83,7 +83,7 @@ final class DeepDeleteApiTest extends BulkApiTestCase
         $this->assertWholeChainGone($fixture);
     }
 
-    public function testBulkDeleteOfTopFolderOf64DeepChainReturnsCountsAndRemovesChain(): void
+    public function testBulkDeleteOfTopFolderOf64DeepChainReturnsCountsAndBinsChain(): void
     {
         $fixture = $this->deepFixture(64);
 
@@ -103,14 +103,14 @@ final class DeepDeleteApiTest extends BulkApiTestCase
 
         $this->assertSame(204, $response->status(), $response->body());
         for ($i = 0; $i < 20; $i++) {
-            $this->assertNotNull($this->folderRow($fixture['chain'][$i]), "ancestor $i must stay");
+            $this->assertFolderAlive($fixture['chain'][$i], "ancestor $i must stay");
         }
         for ($i = 20; $i < 40; $i++) {
-            $this->assertNull($this->folderRow($fixture['chain'][$i]), "folder $i below the deleted one must be gone");
+            $this->assertFolderBinned($fixture['chain'][$i], "folder $i below the deleted one");
         }
-        $this->assertNotNull($this->noteRow($fixture['notes']['top']), 'note above the deleted folder must stay');
-        $this->assertNull($this->noteRow($fixture['notes']['middle']), 'note in the deleted folder must be gone');
-        $this->assertNull($this->noteRow($fixture['notes']['deepest']), 'note below the deleted folder must be gone');
+        $this->assertNoteAlive($fixture['notes']['top'], 'note above the deleted folder must stay');
+        $this->assertNoteBinned($fixture['notes']['middle'], 'note in the deleted folder');
+        $this->assertNoteBinned($fixture['notes']['deepest'], 'note below the deleted folder');
     }
 
     public function testDeleteFolderOf64DeepChainStaysWithinStatementBudget(): void

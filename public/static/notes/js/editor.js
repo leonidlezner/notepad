@@ -6,7 +6,7 @@ import { viewMode } from './view-mode.js';
 import { isCompact } from './layout.js';
 import { closeOverlay } from './sidebar.js';
 import { syncUrl, updateTitle } from './note-url.js';
-import { selectOnly } from './selection.js';
+import { selectOnly, clearSelection } from './selection.js';
 import { initScrollSync, previewRendered, resetScroll } from './scroll-sync.js';
 
 let autosaveTimer = null;
@@ -85,9 +85,16 @@ function showEditor(visible) {
   el.empty.hidden = visible;
 }
 
+function setReadOnly(value) {
+  el.title.readOnly = value;
+  cm.setReadOnly(value);
+  el.binBanner.hidden = !value;
+}
+
 export function closeEditor() {
   cancelAutosave();
   state.current = null;
+  setReadOnly(false);
   flags.lastDirty = false;
   showEditor(false);
   updateTitle();
@@ -96,7 +103,8 @@ export function closeEditor() {
 }
 
 function loadIntoEditor(note, fields) {
-  state.current = { id: note.id, loadedAt: fields.loadedAt, savedTitle: note.title, savedBody: note.body };
+  state.current = { id: note.id, loadedAt: fields.loadedAt, savedTitle: note.title, savedBody: note.body, binned: !!note.deleted_at };
+  setReadOnly(!!note.deleted_at);
   el.title.value = fields.title;
   body.value = fields.body;
   flags.lastDirty = isDirty();
@@ -106,12 +114,30 @@ function loadIntoEditor(note, fields) {
   resetScroll();
 }
 
+// Shows a note from the bin, read-only. The bin read route answers 404 for live, missing and foreign notes alike.
+export async function openBinnedNote(id, nav = 'push') {
+  closeOverlay();
+  if (state.current && state.current.id === id && state.current.binned) return true;
+  const result = await api('GET', `/api/bin/notes/${id}/`);
+  if (!result.ok) return false;
+  const note = result.data;
+  flushDraft();
+  loadIntoEditor(note, { title: note.title, body: note.body, loadedAt: note.updated_at });
+  clearSelection();
+  syncUrl(nav);
+  refreshControls();
+  hooks.renderTree();
+  hooks.renderBin();
+  return true;
+}
+
 export async function openNote(id, nav = 'push') {
   closeOverlay();
   if (state.current && state.current.id === id) return true;
   const result = await api('GET', `/api/notes/${id}/`);
   if (!result.ok) {
     flushDraft();
+    if (result.status === 404 && await openBinnedNote(id, nav)) return true;
     setStatus(result.status === 404 ? 'Note not found' : 'Could not open the note', true);
     syncUrl('replace');
     await hooks.loadTree();
@@ -139,6 +165,7 @@ export async function openNote(id, nav = 'push') {
   syncUrl(nav);
   refreshControls();
   hooks.renderTree();
+  hooks.renderBin();
   return true;
 }
 

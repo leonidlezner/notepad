@@ -14,14 +14,16 @@ final class Note extends Model
     public string $body = '';
     public ?string $createdAt = null;
     public ?string $updatedAt = null;
+    public ?string $deletedAt = null;
 
-    public static function create(User|int $owner, string $title = 'Untitled', string $body = '', Folder|string|null $folder = null): self
+    public static function create(User|int $owner, string $title = 'Untitled', string $body = '', Folder|string|null $folder = null, ?string $deletedAt = null): self
     {
         $note = new self();
         $note->ownerId = $owner instanceof User ? $owner->id : $owner;
         $note->title = $title;
         $note->body = $body;
         $note->folderId = $folder instanceof Folder ? $folder->id : $folder;
+        $note->deletedAt = $deletedAt;
         $note->save();
         return $note;
     }
@@ -48,6 +50,7 @@ final class Note extends Model
             'folder_id' => $this->folderId,
             'title' => $this->title,
             'body' => $this->body,
+            'deleted_at' => $this->deletedAt,
         ];
     }
 
@@ -59,5 +62,6 @@ final class Note extends Model
         $this->body = $row['body'];
         $this->createdAt = $row['created_at'];
         $this->updatedAt = $row['updated_at'];
+        $this->deletedAt = $row['deleted_at'];
     }
 }
