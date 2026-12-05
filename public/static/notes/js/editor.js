@@ -10,6 +10,7 @@ import { selectOnly, clearSelection } from './selection.js';
 import { initScrollSync, previewRendered, resetScroll } from './scroll-sync.js';
 
 let autosaveTimer = null;
+let openRequest = 0;
 
 const cm = window.NotebookEditor.create({ parent: document.getElementById('editor-host'), onChange: () => onEdit() });
 export const body = {
@@ -91,7 +92,13 @@ function setReadOnly(value) {
   el.binBanner.hidden = !value;
 }
 
+// Every open request takes a number; an answer that arrives after a newer request (or a close) started is dropped.
+export function cancelPendingOpen() {
+  openRequest++;
+}
+
 export function closeEditor() {
+  cancelPendingOpen();
   cancelAutosave();
   state.current = null;
   setReadOnly(false);
@@ -117,8 +124,13 @@ function loadIntoEditor(note, fields) {
 // Shows a note from the bin, read-only. The bin read route answers 404 for live, missing and foreign notes alike.
 export async function openBinnedNote(id, nav = 'push') {
   closeOverlay();
+  return loadBinnedNote(id, nav, ++openRequest);
+}
+
+async function loadBinnedNote(id, nav, request) {
   if (state.current && state.current.id === id && state.current.binned) return true;
   const result = await api('GET', `/api/bin/notes/${id}/`);
+  if (request !== openRequest) return false;
   if (!result.ok) return false;
   const note = result.data;
   flushDraft();
@@ -133,11 +145,14 @@ export async function openBinnedNote(id, nav = 'push') {
 
 export async function openNote(id, nav = 'push') {
   closeOverlay();
+  const request = ++openRequest;
   if (state.current && state.current.id === id) return true;
   const result = await api('GET', `/api/notes/${id}/`);
+  if (request !== openRequest) return false;
   if (!result.ok) {
     flushDraft();
-    if (result.status === 404 && await openBinnedNote(id, nav)) return true;
+    if (result.status === 404 && await loadBinnedNote(id, nav, request)) return true;
+    if (request !== openRequest) return false;
     setStatus(result.status === 404 ? 'Note not found' : 'Could not open the note', true);
     syncUrl('replace');
     await hooks.loadTree();
