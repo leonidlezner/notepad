@@ -56,6 +56,16 @@ main { flex: 1; display: flex; min-height: 0; }
 #preview pre { padding: 8px 10px; overflow: auto; }
 #preview code { padding: 1px 4px; }
 #preview pre code { padding: 0; }
+/* Token colours (One Dark) for highlighted code in the preview; the classes come from @lezer/highlight's classHighlighter. */
+#preview .tok-keyword, #preview .tok-operator.tok-keyword { color: #c678dd; }
+#preview .tok-comment { color: #5c6370; font-style: italic; }
+#preview .tok-string, #preview .tok-string2, #preview .tok-inserted { color: #98c379; }
+#preview .tok-number, #preview .tok-atom, #preview .tok-bool, #preview .tok-literal { color: #d19a66; }
+#preview .tok-typeName, #preview .tok-className, #preview .tok-namespace { color: #e5c07b; }
+#preview .tok-variableName, #preview .tok-propertyName, #preview .tok-labelName, #preview .tok-deleted { color: #e06c75; }
+#preview .tok-operator, #preview .tok-macroName { color: #56b6c2; }
+#preview .tok-url, #preview .tok-link { color: #61afef; }
+#preview .tok-invalid { color: #ff6b6b; }
 #preview blockquote { margin-left: 0; padding-left: 12px; border-left: 3px solid #555; color: #aaa; }
 #preview a { color: #4daafc; }
 #preview table { border-collapse: collapse; }
