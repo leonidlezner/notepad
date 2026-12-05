@@ -9,6 +9,7 @@ import { noteIdFromPath } from './note-url.js';
 import { restoreView, clearView } from './view-state.js';
 import { initViewMode } from './view-mode.js';
 import { initBin, loadBin } from './bin.js';
+import { initDividers } from './dividers.js';
 import { initSidebar, isOverlayOpen, closeOverlay } from './sidebar.js';
 import { createNote, createFolder, renameSelected, deleteSelected } from './actions.js';
 
@@ -103,5 +104,6 @@ el.logout.addEventListener('submit', (event) => {
 initViewMode();
 initSidebar();
 initBin();
+initDividers();
 refreshControls();
 loadTree();

@@ -5,6 +5,8 @@ export const userId = document.body.dataset.userId;
 export const csrfToken = document.querySelector('#logout-form [name=csrf_token]').value;
 export const draftPrefix = `notebook:${userId}:draft:`;
 export const viewKey = `notebook:${userId}:ui`;
+export const sidebarWidthKey = `notebook:${userId}:sidebar-width`;
+export const splitKey = `notebook:${userId}:split`;
 export const binKey = `notebook:${userId}:bin`;
 export const sidebarKey = `notebook:${userId}:sidebar`;
 export const expandedKey = `notebook:${userId}:expanded`;
@@ -14,9 +16,9 @@ export const el = {
   sidebarToggle: $('btn-sidebar'), sidebarBackdrop: $('sidebar-backdrop'),
   save: $('btn-save'), download: $('btn-download'), newNote: $('btn-new-note'), newFolder: $('btn-new-folder'),
   rename: $('btn-rename'), del: $('btn-delete'), syncScroll: $('btn-scroll-sync'),
-  viewEditor: $('btn-view-editor'), viewSplit: $('btn-view-split'), viewPreview: $('btn-view-preview'), panes: $('panes'),
+  editorHost: $('editor-host'), viewEditor: $('btn-view-editor'), viewSplit: $('btn-view-split'), viewPreview: $('btn-view-preview'), panes: $('panes'),
   status: $('status'),
-  sidebar: $('sidebar'), bin: $('bin'), binToggle: $('bin-toggle'), binCount: $('bin-count'), binList: $('bin-list'), binDivider: $('bin-divider'), emptyBin: $('btn-empty-bin'),
+  sidebar: $('sidebar'), sidebarDivider: $('sidebar-divider'), paneDivider: $('pane-divider'), bin: $('bin'), binToggle: $('bin-toggle'), binCount: $('bin-count'), binList: $('bin-list'), binDivider: $('bin-divider'), emptyBin: $('btn-empty-bin'),
   binBanner: $('bin-banner'), restoreOpen: $('btn-restore-open'),
   tree: $('tree'), editor: $('editor'), empty: $('empty'),
   title: $('title'), preview: $('preview'),

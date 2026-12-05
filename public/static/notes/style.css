@@ -22,7 +22,7 @@ button:disabled { opacity: .45; cursor: default; }
 main { flex: 1; display: flex; min-height: 0; }
 #sidebar {
   width: 280px; min-width: 160px; display: flex; flex-direction: column; overflow: hidden;
-  background: #252526; border-right: 1px solid #111; resize: horizontal;
+  background: #252526; border-right: 1px solid #111;
 }
 #tree { flex: 1; min-height: 0; overflow: auto; padding: 6px 0; }
 #tree ul { list-style: none; margin: 0; padding: 0; }
@@ -158,3 +158,15 @@ main { position: relative; }
 .bin-row .btn-restore { padding: 1px 8px; font-size: 12px; }
 #bin-banner { display: flex; align-items: center; gap: 10px; padding: 6px 14px; background: #4d3b10; color: #f0d58c; border-bottom: 1px solid #333; }
 #bin-banner[hidden] { display: none; }
+
+/* Vertical dividers: sidebar | note area and editor | preview (see js/dividers.js) */
+#sidebar-divider, #pane-divider { flex: none; width: 5px; cursor: col-resize; background: #111; }
+#sidebar-divider:hover, #sidebar-divider:focus-visible, #pane-divider:hover, #pane-divider:focus-visible { background: #1177bb; outline: none; }
+#sidebar[inert] + #sidebar-divider, #panes.view-editor #pane-divider, #panes.view-preview #pane-divider { display: none; }
+#panes:not(.view-editor):not(.view-preview) {
+  display: grid; grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, var(--split-editor, 1fr)) auto minmax(0, var(--split-preview, 1fr));
+}
+@media (max-width: 767.98px) {
+  #sidebar-divider, #pane-divider { display: none; }
+}

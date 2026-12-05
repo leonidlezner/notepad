@@ -42,12 +42,14 @@
         <div id="bin-list"></div>
       </section>
     </aside>
+    <div id="sidebar-divider" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" tabindex="0"></div>
     <div id="sidebar-backdrop" hidden></div>
     <section id="editor" hidden>
       <div id="bin-banner" hidden><span>Deleted</span> <button id="btn-restore-open">Restore</button></div>
       <input id="title" type="text" placeholder="Title" aria-label="Title" autocomplete="off">
       <div id="panes">
         <div id="editor-host"></div>
+        <div id="pane-divider" role="separator" aria-orientation="vertical" aria-label="Resize editor and preview" tabindex="0"></div>
         <div id="preview"></div>
       </div>
     </section>
