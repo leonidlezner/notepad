@@ -56,7 +56,7 @@ final class BinUiTest extends BinUiTestCase
         $this->binRow('F')->waitFor();
 
         $this->assertSame(
-            "Move the folder \"F\" and everything in it to the bin?\n\n1 note(s) and 1 subfolder(s) will be moved.",
+            "Move the folder \"F\" and everything in it to the bin?\n\n1 item(s) and 1 subfolder(s) will be moved.",
             $this->lastDialogMessage(),
         );
     }
@@ -88,7 +88,7 @@ final class BinUiTest extends BinUiTestCase
         $this->binRow('P')->waitFor();
 
         $this->assertSame(
-            'Move 3 note(s) and 1 folder(s) to the bin? This includes everything inside the selected folders.',
+            'Move 3 item(s) and 1 folder(s) to the bin? This includes everything inside the selected folders.',
             $this->lastDialogMessage(),
         );
     }
@@ -108,7 +108,7 @@ final class BinUiTest extends BinUiTestCase
         $this->page->waitForTimeout(300);
 
         $this->assertSame(
-            "Move 2 note(s) and 0 folder(s) to the bin? This includes everything inside the selected folders.\n\nSome of these notes have unsaved changes, which will be lost.",
+            "Move 2 item(s) and 0 folder(s) to the bin? This includes everything inside the selected folders.\n\nSome of these notes have unsaved changes, which will be lost.",
             $this->lastDialogMessage(),
         );
         $this->assertSame(2, Note::count(deleted_at: null), 'dismissed multi delete moves nothing');

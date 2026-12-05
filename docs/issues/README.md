@@ -16,5 +16,6 @@ Done (all in `done/`):
 - `select-open-note-on-reload.md`: the open note is the only selection after a reload.
 - `trash-bin.md`: soft delete, the bin, restore and read-only binned notes (ADR 0010); Empty bin was added afterwards.
 - `preview-code-syntax-highlighting.md`: highlighted fenced code in the preview (ADR 0011).
+- `document-types-and-excalidraw.md`: document types with one frontend module each (ADR 0012) and Excalidraw drawings as the second type (ADR 0013).
 
 The first five briefs were written for the Django version, so their file paths are outdated; see the status line in each file.

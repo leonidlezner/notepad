@@ -25,6 +25,7 @@ How to set up the project, run it, test it, and what to watch out for. For what 
 | UI tests | `php bin/test-ui.php` (parallel, 3 workers, about 1.3 min; `--workers=N`) or `vendor/bin/phpunit --testsuite ui --no-coverage` (one process, about 3.5 min) |
 | Suites a change needs | `php bin/test-changed.php` (prints the plan; `--run` runs it, one suite after the other) |
 | One class | add `--filter <Class>` |
+| Rebuild Excalidraw | `cd tools/excalidraw && npm ci && npm run build` (writes `public/static/notes/vendor/excalidraw/`) |
 | Rebuild CodeMirror | `cd tools/codemirror && npm ci && npm run build` |
 | Rebuild marked and DOMPurify | `cd tools/vendor && npm ci && npm run build` |
 
@@ -52,6 +53,8 @@ See the Layout section of `project-overview.md`. Adding an API area: a controlle
 - **The global `main` CSS rule is a flex row** (app layout). Other pages that use `<main>` must override it (the login card does).
 - **One class per file.** PSR-4 only finds a class by its file name, so exceptions declared at the bottom of another file are not autoloadable.
 - **Browser cache after a deploy:** ES module imports (`./tree.js`) can't carry `?v=`. Browsers that cached a module before static files got `Cache-Control: no-cache` keep a stale copy and fail with "doesn't provide an export named ..." until one hard reload (Cmd/Ctrl+Shift+R). New modules are revalidated every time.
+- **Upgrading Excalidraw** (`tools/excalidraw`): check the release date and `npm audit` first (rule for external libs), bump the exact versions, `npm install`, then `npm run build`. The build removes Excalidraw's `esm.sh` font fallback from the minified output with a regular expression and fails if it no longer matches exactly once; adapt `build.mjs` then. `@excalidraw/mermaid-to-excalidraw` is replaced by a stub (`src/mermaid-stub.js`) so its large dependency stack with open advisories (mermaid, langium, chevrotain, katex) is not shipped; the `overrides` in `package.json` pin patched `lodash-es` and `nanoid`, which leaves only low advisories of that stack in `npm audit`. After a build run the Excalidraw UI tests; the bundle is about 5 MB, so upgrade deliberately.
+- **`.gitignore` anchors `/vendor/`** (Composer). An unanchored `vendor/` also matched `public/static/notes/vendor/`, and files there had to be force-added.
 - **Naming trap: `type`.** The bulk routes use `type` for the item kind (`note`/`folder`), notes have a document `type` (`markdown`/`excalidraw`). In frontend code that mixes both (selection items, bin entries) the document type is called `docType`.
 - **Create CodeMirror one frame before giving it a document.** A CodeMirror that receives a long document in the same task it was created in estimates its height badly, and scroll positions drift while it measures (the scroll-sync tests catch it). `mountType` in `editor.js` waits a frame after mounting a module.
 - **Open requests are last-request-wins** (`openRequest` in `editor.js`). New code that awaits the API and then changes the editor must check it is still the latest request.

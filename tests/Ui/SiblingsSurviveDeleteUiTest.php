@@ -228,7 +228,7 @@ final class SiblingsSurviveDeleteUiTest extends SelectionUiTestCase
 
         $confirms = $this->confirmMessages();
         $this->assertCount(1, $confirms);
-        $this->assertStringContainsString('4 note(s)', $confirms[0]);
+        $this->assertStringContainsString('4 item(s)', $confirms[0]);
         $this->assertStringContainsString('3 folder(s)', $confirms[0]);
         $this->assertSame(4, Note::count(binned: true));
         $this->assertSame(3, Folder::count(binned: true));

@@ -190,3 +190,8 @@ main { position: relative; }
 #toolbar-type[hidden] { display: none; }
 #document-content, .type-content { flex: 1; display: flex; min-width: 0; min-height: 0; }
 .type-content[hidden] { display: none; }
+#tree .icon-drawing, .bin-row .icon-drawing { color: #b48ead; }
+/* Excalidraw fills its content area (the library sets no size of its own) */
+.type-content[data-type="excalidraw"] { position: relative; overflow: hidden; }
+.type-content[data-type="excalidraw"] > div { flex: 1; min-width: 0; min-height: 0; }
+.type-content[data-type="excalidraw"] .excalidraw { height: 100%; }

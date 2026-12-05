@@ -33,7 +33,7 @@ final class BulkDeleteUiTest extends SelectionUiTestCase
             }
         }
         $this->assertCount(1, $confirms);
-        $this->assertStringContainsString('3 note', $confirms[0]);
+        $this->assertStringContainsString('3 item', $confirms[0]);
         $this->assertStringContainsString('2 folder', $confirms[0]);
         $titles = Note::column('title', deleted_at: null);
         sort($titles);

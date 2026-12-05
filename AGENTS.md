@@ -17,7 +17,7 @@
 - One class per file (PSR-4 only autoloads a class from its own file).
 - Every query is scoped to the owner. Operations that read the folder tree and then write take the per-user lock (`UserRepository::lock`) inside `Database::transaction()`.
 - API areas follow `docs/adr/0004-api-layering.md`: a controller with `register(Router, ApiGuard)`, validation in `Input`, JSON shapes in `Presenter`, queries in a repository, tree rules in pure classes (`FolderGraph`, `BulkSelection`).
-- Frontend: native ES modules in `public/static/notes/js/`, no build step, no CDN, no inline scripts or styles (CSP). Imports stay acyclic; use `hooks` from `state.js` to call "upwards". Vendored libraries are built from `tools/vendor` and `tools/codemirror` with lockfiles.
+- Frontend: native ES modules in `public/static/notes/js/`, no build step, no CDN, no inline scripts or styles (CSP). Imports stay acyclic; use `hooks` from `state.js` to call "upwards". Vendored libraries are built from `tools/vendor`, `tools/codemirror` and `tools/excalidraw` with lockfiles.
 - Keep code comments sparse and match the surrounding style.
 
 ## Security rules that must not regress

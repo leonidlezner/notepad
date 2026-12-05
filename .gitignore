@@ -1,4 +1,4 @@
 .env
-vendor/
+/vendor/
 .phpunit.cache/
 .DS_Store
