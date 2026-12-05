@@ -7,17 +7,17 @@ import { isDirty, refreshControls, confirmDiscardChanges, flushDraft, openNote, 
 import { renderTree } from './tree.js';
 import { loadBin } from './bin.js';
 
-export async function createNote() {
+export async function createDocument(type) {
   if (!confirmDiscardChanges()) return;
   const folderId = targetFolderId();
-  const result = await api('POST', '/api/notes/', { folder: folderId });
+  const result = await api('POST', '/api/notes/', { folder: folderId, type });
   if (!result.ok) {
     flushDraft();
     setStatus('Could not create the note', true);
     return;
   }
   const note = result.data;
-  state.notes.push({ id: note.id, title: note.title, folder: note.folder });
+  state.notes.push({ id: note.id, title: note.title, folder: note.folder, type: note.type });
   if (folderId) [folderId, ...ancestorsOf(folderId)].forEach((id) => state.expanded.add(id));
   selectOnly('note', note.id);
   await openNote(note.id);

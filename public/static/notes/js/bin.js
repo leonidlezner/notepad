@@ -4,7 +4,8 @@ import { api, setStatus } from './api.js';
 import { confirmDiscardChanges, openBinnedNote, openNote, closeEditor } from './editor.js';
 import { ancestorsOf } from './graph.js';
 import { selectOnly } from './selection.js';
-import { makeIcon } from './tree.js';
+import { makeIcon } from './icons.js';
+import { typeInfo } from './types/index.js';
 
 const MIN_HEIGHT = 60;
 const KEY_STEP = 20;
@@ -33,7 +34,7 @@ function saveLayout() {
 function entries() {
   const items = [
     ...state.bin.folders.map((f) => ({ type: 'folder', id: f.id, label: f.name, deletedAt: f.deleted_at })),
-    ...state.bin.notes.map((n) => ({ type: 'note', id: n.id, label: n.title, deletedAt: n.deleted_at })),
+    ...state.bin.notes.map((n) => ({ type: 'note', id: n.id, label: n.title, deletedAt: n.deleted_at, docType: n.type })),
   ];
   return items.sort((a, b) => (a.deletedAt < b.deletedAt ? 1 : a.deletedAt > b.deletedAt ? -1 : 0));
 }
@@ -63,7 +64,7 @@ export function renderBin() {
     row.dataset.type = item.type;
     row.dataset.id = item.id;
     if (item.type === 'note' && state.current && state.current.binned && state.current.id === item.id) row.classList.add('selected');
-    row.appendChild(makeIcon(item.type, ''));
+    row.appendChild(makeIcon(item.type === 'note' ? typeInfo(item.docType).icon : 'folder', ''));
     const label = document.createElement('span');
     label.className = 'label';
     label.textContent = item.label;

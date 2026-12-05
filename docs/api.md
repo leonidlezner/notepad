@@ -24,7 +24,7 @@ Every response has `Cache-Control: no-store` and the security headers listed in 
 
 ## Shapes
 - Folder: `{"id", "name", "parent"}` (`parent` is a folder id or `null`).
-- Note summary: `{"id", "title", "folder"}`.
+- Note summary: `{"id", "title", "folder", "type"}`. `type` is the document type (`markdown` or `excalidraw`, ADR 0012); the same field is in the full note, the bin list and the bin note read. Not to be confused with the item kind (`note` or `folder`) that `/api/move/`, `/api/delete/` and `/api/bin/restore/` call `type` in their `items`.
 - Note: summary plus `"body"` and `"updated_at"`.
 
 ## Endpoints
@@ -48,13 +48,13 @@ Body `{"name": "New name"}`. Answers `200` like the GET.
 Moves the folder with all its subfolders and notes to the bin (soft delete, see below). Answers `204`.
 
 ### `POST /api/notes/`
-Body `{"folder": "<folder id>"}` (optional). Creates an "Untitled" note with an empty body and answers `201` with the note.
+Body `{"folder": "<folder id>", "type": "markdown"}`, both optional (`type` defaults to `markdown`; an unknown or non-string `type` is `400`, checked before the folder lookup). Creates an "Untitled" document of that type with an empty body and answers `201` with the note.
 
 ### `GET /api/notes/<id>/`
 The note with its body and `updated_at`.
 
 ### `PUT /api/notes/<id>/`
-Body `{"title": "…", "body": "…", "updated_at": "<value you loaded>", "force": false}`.
+Body `{"title": "…", "body": "…", "updated_at": "<value you loaded>", "force": false}`, optionally with `"type"`: it must equal the stored type (a document's type never changes), else `400`, before the conflict check. For `excalidraw` the body must be empty or a JSON object with `"type": "excalidraw"`, else `400`; the server never looks inside the scene. Markdown bodies are not validated.
 - If `updated_at` differs from the server's value and `force` is not true: `409` with the server's note in `current`. Nothing is saved.
 - Otherwise the note is saved and returned. A save always moves `updated_at` forward. A blank title becomes "Untitled". Titles are trimmed and limited to 255 characters; the body is stored as sent.
 - `force: true` skips the check (overwrite).

@@ -60,7 +60,7 @@ final class NoteRepositoryTest extends DatabaseTestCase
         $rows = $this->repo()->all($alice);
 
         $this->assertSame([$beta1, $beta2, $zeta], array_column($rows, 'id'));
-        $this->assertEqualsCanonicalizing(['id', 'folder_id', 'title'], array_keys($rows[0]));
+        $this->assertEqualsCanonicalizing(['id', 'folder_id', 'title', 'type'], array_keys($rows[0]));
     }
 
     public function testFindReturnsOwnNoteWithAllFields(): void

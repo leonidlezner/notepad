@@ -1,24 +1,85 @@
 import { el, state, flags, hooks } from './state.js';
 import { api, setStatus } from './api.js';
 import { readDraft, writeDraft, removeDraft } from './drafts.js';
-import { renderMarkdown } from './markdown.js';
-import { viewMode } from './view-mode.js';
-import { isCompact } from './layout.js';
 import { closeOverlay } from './sidebar.js';
 import { syncUrl, updateTitle } from './note-url.js';
 import { selectOnly, clearSelection } from './selection.js';
-import { initScrollSync, previewRendered, resetScroll } from './scroll-sync.js';
+import { knownType, loadType } from './types/index.js';
+import { buildTypeToolbar } from './toolbar.js';
 
 let autosaveTimer = null;
 let openRequest = 0;
 
-const cm = window.NotebookEditor.create({ parent: document.getElementById('editor-host'), onChange: () => onEdit() });
-export const body = {
-  get value() { return cm.getValue(); },
-  set value(text) { cm.setValue(text); },
+// The host: it keeps what every document type shares (title, dirty state, drafts, save, conflicts, read-only bin
+// view, URL) and delegates the content to the active type module. See types/markdown.js for the module contract.
+const mounted = new Map(); // type -> { module, container, toolbar }
+const mounting = new Map(); // type -> Promise of the same
+let active = null;
+
+const host = {
+  onChange: () => onEdit(),
+  refreshToolbar: () => active && active.toolbar.refresh(),
 };
 
-initScrollSync(cm);
+// Resolves after the next paint (or after 100 ms where the page is not being painted).
+const afterFrame = () => new Promise((resolve) => {
+  const timer = setTimeout(resolve, 100);
+  requestAnimationFrame(() => {
+    clearTimeout(timer);
+    resolve();
+  });
+});
+
+async function mountType(type) {
+  const module = await loadType(type);
+  const container = document.createElement('div');
+  container.className = 'type-content';
+  container.dataset.type = type;
+  container.hidden = true;
+  el.documentContent.appendChild(container);
+  const toolbar = buildTypeToolbar(module.toolbar || []);
+  const record = { type, module, container, toolbar };
+  module.mount(container, host);
+  mounted.set(type, record);
+  // CodeMirror estimates the height of a document it receives right after it was created (so scroll positions
+  // drift while it measures); a frame between mounting and loading gives it the real metrics first.
+  await afterFrame();
+  return record;
+}
+
+// Shows the type's content area and toolbar group, mounting its module on first use.
+async function activate(type) {
+  let record = mounted.get(type);
+  if (!record) {
+    if (!mounting.has(type)) mounting.set(type, mountType(type).finally(() => mounting.delete(type)));
+    record = await mounting.get(type);
+  }
+  for (const other of mounted.values()) other.container.hidden = other !== record;
+  el.toolbarType.replaceChildren(...record.toolbar.elements);
+  active = record;
+  record.toolbar.refresh();
+  return record;
+}
+
+// The module for a loaded document, or null (with a status message) when its type is unknown or cannot be loaded.
+async function prepareType(type) {
+  if (!knownType(type)) {
+    setStatus('Unsupported document type', true);
+    return null;
+  }
+  try {
+    return await activate(type);
+  } catch {
+    setStatus('Could not load the editor for this document', true);
+    return null;
+  }
+}
+
+const content = () => (active ? active.module.getValue() : '');
+
+export function activeDownload() {
+  return active ? active.module.download() : null;
+}
 
 export function cancelAutosave() {
   clearTimeout(autosaveTimer);
@@ -27,12 +88,7 @@ export function cancelAutosave() {
 
 export function isDirty() {
   const c = state.current;
-  return !!c && (el.title.value !== c.savedTitle || body.value !== c.savedBody);
-}
-
-function renderPreview() {
-  el.preview.innerHTML = DOMPurify.sanitize(renderMarkdown(body.value), { FORBID_TAGS: ['style'] });
-  previewRendered();
+  return !!c && !!active && (el.title.value !== c.savedTitle || content() !== c.savedBody);
 }
 
 export function flushDraft() {
@@ -40,7 +96,7 @@ export function flushDraft() {
   const c = state.current;
   if (!c) return;
   if (isDirty()) {
-    writeDraft(c.id, { title: el.title.value, body: body.value, base: c.loadedAt, savedAt: Date.now() });
+    writeDraft(c.id, { title: el.title.value, body: content(), base: c.loadedAt, savedAt: Date.now() });
   } else {
     removeDraft(c.id);
   }
@@ -60,8 +116,6 @@ export function confirmDiscardChanges() {
 export function refreshControls() {
   const dirty = isDirty();
   el.save.disabled = !dirty;
-  el.syncScroll.disabled = !state.current || isCompact() || viewMode() !== 'split';
-  for (const button of [el.viewEditor, el.viewSplit, el.viewPreview]) button.disabled = !state.current;
   const only = state.selection.size === 1 ? [...state.selection.values()][0] : null;
   el.download.disabled = !(only && only.type === 'note' && state.current && only.id === state.current.id);
   el.rename.disabled = !(only && only.type === 'folder');
@@ -70,10 +124,10 @@ export function refreshControls() {
     flags.lastDirty = dirty;
     hooks.renderTree();
   }
+  host.refreshToolbar();
 }
 
 export function onEdit() {
-  renderPreview();
   updateTitle();
   if (!isDirty()) flushDraft();
   refreshControls();
@@ -84,11 +138,12 @@ export function onEdit() {
 function showEditor(visible) {
   el.editor.hidden = !visible;
   el.empty.hidden = visible;
+  el.toolbarType.hidden = !visible;
 }
 
 function setReadOnly(value) {
   el.title.readOnly = value;
-  cm.setReadOnly(value);
+  if (active) active.module.setReadOnly(value);
   el.binBanner.hidden = !value;
 }
 
@@ -109,16 +164,20 @@ export function closeEditor() {
   refreshControls();
 }
 
-function loadIntoEditor(note, fields) {
-  state.current = { id: note.id, loadedAt: fields.loadedAt, savedTitle: note.title, savedBody: note.body, binned: !!note.deleted_at };
+// `record` comes from prepareType(). The saved body is taken in the module's canonical form, so a module that
+// rewrites its content on load does not show the document as changed.
+function loadIntoEditor(record, note, fields) {
+  active = record;
+  state.current = { id: note.id, type: note.type, loadedAt: fields.loadedAt, savedTitle: note.title, savedBody: note.body, binned: !!note.deleted_at };
+  record.module.load(note.body);
+  state.current.savedBody = record.module.getValue();
+  if (fields.body !== note.body) record.module.load(fields.body);
   setReadOnly(!!note.deleted_at);
   el.title.value = fields.title;
-  body.value = fields.body;
   flags.lastDirty = isDirty();
   showEditor(true);
-  renderPreview();
+  record.module.resize();
   updateTitle();
-  resetScroll();
 }
 
 // Shows a note from the bin, read-only. The bin read route answers 404 for live, missing and foreign notes alike.
@@ -133,8 +192,11 @@ async function loadBinnedNote(id, nav, request) {
   if (request !== openRequest) return false;
   if (!result.ok) return false;
   const note = result.data;
+  const record = await prepareType(note.type);
+  if (request !== openRequest) return false;
+  if (!record) return false;
   flushDraft();
-  loadIntoEditor(note, { title: note.title, body: note.body, loadedAt: note.updated_at });
+  loadIntoEditor(record, note, { title: note.title, body: note.body, loadedAt: note.updated_at });
   clearSelection();
   syncUrl(nav);
   refreshControls();
@@ -159,6 +221,12 @@ export async function openNote(id, nav = 'push') {
     return false;
   }
   const note = result.data;
+  const record = await prepareType(note.type);
+  if (request !== openRequest) return false;
+  if (!record) {
+    syncUrl('replace');
+    return false;
+  }
   let fields = { title: note.title, body: note.body, loadedAt: note.updated_at };
   const draft = readDraft(id);
   if (draft) {
@@ -175,7 +243,7 @@ export async function openNote(id, nav = 'push') {
       removeDraft(id);
     }
   }
-  loadIntoEditor(note, fields);
+  loadIntoEditor(record, note, fields);
   if (nav === 'none' || (nav === 'replace' && !state.selection.size)) selectOnly('note', id);
   syncUrl(nav);
   refreshControls();
@@ -188,7 +256,7 @@ export async function save(force = false) {
   const c = state.current;
   if (!c || (!force && !isDirty())) return;
   flushDraft();
-  const sent = { title: el.title.value, body: body.value };
+  const sent = { title: el.title.value, body: content() };
   const result = await api('PUT', `/api/notes/${c.id}/`, { ...sent, updated_at: c.loadedAt, force });
   if (state.current !== c) return;
 

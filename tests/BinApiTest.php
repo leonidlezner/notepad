@@ -12,8 +12,8 @@ final class BinApiTest extends ApiTestCase
 {
     private const DB_TIMESTAMP = '/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{6}$/';
     private const FOLDER_KEYS = ['deleted_at', 'id', 'name', 'parent'];
-    private const NOTE_KEYS = ['deleted_at', 'folder', 'id', 'title'];
-    private const NOTE_READ_KEYS = ['body', 'deleted_at', 'folder', 'id', 'title', 'updated_at'];
+    private const NOTE_KEYS = ['deleted_at', 'folder', 'id', 'title', 'type'];
+    private const NOTE_READ_KEYS = ['body', 'deleted_at', 'folder', 'id', 'title', 'type', 'updated_at'];
 
     /** @return array{folders: list<array<string, mixed>>, notes: list<array<string, mixed>>} */
     private function bin(?string $user = 'alice'): array
@@ -59,7 +59,7 @@ final class BinApiTest extends ApiTestCase
         $this->assertSame(self::FOLDER_KEYS, $this->sortedKeys($data['folders'][0]));
         $this->assertSame(self::NOTE_KEYS, $this->sortedKeys($data['notes'][0]));
         $this->assertSame(['id' => $folder, 'name' => 'Gone', 'parent' => $parent], $this->without($data['folders'][0], 'deleted_at'));
-        $this->assertSame(['id' => $note, 'title' => 'Loose', 'folder' => $parent], $this->without($data['notes'][0], 'deleted_at'));
+        $this->assertSame(['id' => $note, 'title' => 'Loose', 'folder' => $parent, 'type' => 'markdown'], $this->without($data['notes'][0], 'deleted_at'));
         $this->assertMatchesRegularExpression(self::ISO_TIMESTAMP, (string) $data['folders'][0]['deleted_at']);
         $this->assertMatchesRegularExpression(self::ISO_TIMESTAMP, (string) $data['notes'][0]['deleted_at']);
     }

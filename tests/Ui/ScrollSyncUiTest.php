@@ -209,7 +209,9 @@ final class ScrollSyncUiTest extends UiTestCase
 
     public function testSyncButtonIsIconOnlyAndFollowsDeleteAfterSeparator(): void
     {
+        Note::create(owner: $this->user, title: 'N', body: 'x');
         $this->openApp();
+        $this->openNote('N');
         $button = $this->syncButton();
         $this->assertGreaterThanOrEqual(1, $button->locator('svg')->count());
         $this->assertSame('', trim($button->innerText()));
@@ -219,7 +221,7 @@ final class ScrollSyncUiTest extends UiTestCase
         $geometry = $this->page->evaluate(<<<'JS'
         () => {
           const del = document.getElementById('btn-delete');
-          const sep = del.nextElementSibling;
+          const sep = document.querySelector('#toolbar-type > .toolbar-separator');
           const sync = document.getElementById('btn-scroll-sync');
           const d = del.getBoundingClientRect(), s = sync.getBoundingClientRect(), r = sep.getBoundingClientRect();
           const cs = getComputedStyle(sep);
@@ -245,10 +247,13 @@ final class ScrollSyncUiTest extends UiTestCase
         $this->assertGreaterThanOrEqual(16, $geometry['gap'], 'visible gap from Delete to sync button');
     }
 
-    public function testSyncButtonIsDisabledWithoutOpenNote(): void
+    public function testSyncButtonIsNotShownWithoutOpenNote(): void
     {
         $this->openApp();
-        $this->assertTrue($this->syncButton()->isDisabled());
+        $hidden = $this->page->evaluate(
+            '() => { const b = document.getElementById("btn-scroll-sync"); return !b || b.getClientRects().length === 0; }'
+        );
+        $this->assertTrue((bool) $hidden, 'the sync button belongs to the document slot, hidden without an open note');
     }
 
     public function testSyncButtonIsEnabledAndPressedByDefault(): void

@@ -29,9 +29,9 @@ final class PresenterTest extends TestCase
 
     public function testNoteSummaryMapsFolderIdToFolder(): void
     {
-        $json = Presenter::noteSummary(['id' => self::ID, 'title' => 'Ideas', 'folder_id' => self::PARENT, 'body' => 'secret']);
+        $json = Presenter::noteSummary(['id' => self::ID, 'title' => 'Ideas', 'folder_id' => self::PARENT, 'type' => 'excalidraw', 'body' => 'secret']);
 
-        $this->assertSame(['id' => self::ID, 'title' => 'Ideas', 'folder' => self::PARENT], $json);
+        $this->assertSame(['id' => self::ID, 'title' => 'Ideas', 'folder' => self::PARENT, 'type' => 'excalidraw'], $json);
     }
 
     public function testNoteAddsBodyAndFormattedUpdatedAt(): void
@@ -40,6 +40,7 @@ final class PresenterTest extends TestCase
             'id' => self::ID,
             'title' => 'Ideas',
             'folder_id' => null,
+            'type' => 'markdown',
             'body' => "line one\nline two",
             'updated_at' => '2026-12-02 21:44:16.123456',
         ]);
@@ -48,6 +49,7 @@ final class PresenterTest extends TestCase
             'id' => self::ID,
             'title' => 'Ideas',
             'folder' => null,
+            'type' => 'markdown',
             'body' => "line one\nline two",
             'updated_at' => '2026-12-02T21:44:16.123456+00:00',
         ], $json);

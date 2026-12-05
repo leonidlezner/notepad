@@ -14,14 +14,14 @@ export const expandedKey = `notebook:${userId}:expanded`;
 export const $ = (id) => document.getElementById(id);
 export const el = {
   sidebarToggle: $('btn-sidebar'), sidebarBackdrop: $('sidebar-backdrop'),
-  save: $('btn-save'), download: $('btn-download'), newNote: $('btn-new-note'), newFolder: $('btn-new-folder'),
-  rename: $('btn-rename'), del: $('btn-delete'), syncScroll: $('btn-scroll-sync'),
-  editorHost: $('editor-host'), viewEditor: $('btn-view-editor'), viewSplit: $('btn-view-split'), viewPreview: $('btn-view-preview'), panes: $('panes'),
+  save: $('btn-save'), download: $('btn-download'), newFolder: $('btn-new-folder'),
+  rename: $('btn-rename'), del: $('btn-delete'), toolbarCreate: $('toolbar-create'), toolbarType: $('toolbar-type'),
+  documentContent: $('document-content'),
   status: $('status'),
-  sidebar: $('sidebar'), sidebarDivider: $('sidebar-divider'), paneDivider: $('pane-divider'), bin: $('bin'), binToggle: $('bin-toggle'), binCount: $('bin-count'), binList: $('bin-list'), binDivider: $('bin-divider'), emptyBin: $('btn-empty-bin'),
+  sidebar: $('sidebar'), sidebarDivider: $('sidebar-divider'), bin: $('bin'), binToggle: $('bin-toggle'), binCount: $('bin-count'), binList: $('bin-list'), binDivider: $('bin-divider'), emptyBin: $('btn-empty-bin'),
   binBanner: $('bin-banner'), restoreOpen: $('btn-restore-open'),
   tree: $('tree'), editor: $('editor'), empty: $('empty'),
-  title: $('title'), preview: $('preview'),
+  title: $('title'),
   logout: $('logout-form'),
 };
 

@@ -153,12 +153,13 @@ final class ViewModeUiTest extends UiTestCase
         $this->assertView('preview', 'stored preview');
     }
 
-    public function testViewButtonsDisabledWithoutOpenNote(): void
+    public function testViewButtonsHiddenWithoutOpenNote(): void
     {
         $this->openNotes();
-        $this->assertTrue($this->page->locator('#btn-view-editor')->isDisabled());
-        $this->assertTrue($this->page->locator('#btn-view-split')->isDisabled());
-        $this->assertTrue($this->page->locator('#btn-view-preview')->isDisabled());
+        $this->assertFalse($this->visible('#toolbar-type'), 'the document slot is hidden without an open note');
+        $this->assertFalse($this->visible('#btn-view-editor'));
+        $this->assertFalse($this->visible('#btn-view-split'));
+        $this->assertFalse($this->visible('#btn-view-preview'));
     }
 
     public function testStoredModeAppliesWhenFirstNoteOpens(): void
@@ -166,9 +167,9 @@ final class ViewModeUiTest extends UiTestCase
         $this->openNotes();
         $this->page->evaluate('(a) => localStorage.setItem(a[0], a[1])', [$this->storageKey(), 'editor']);
         $this->reloadApp();
-        $this->assertTrue($this->page->locator('#btn-view-editor')->isDisabled(), 'disabled with no note open');
+        $this->assertFalse($this->visible('#btn-view-editor'), 'hidden with no note open');
         $this->openNote('N');
-        $this->assertFalse($this->page->locator('#btn-view-editor')->isDisabled(), 'enabled with a note open');
+        $this->assertTrue($this->visible('#btn-view-editor'), 'shown with a note open');
         $this->assertView('editor', 'first note opened');
     }
 

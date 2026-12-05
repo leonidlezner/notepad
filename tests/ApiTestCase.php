@@ -143,12 +143,13 @@ abstract class ApiTestCase extends AppTestCase
         string $body = '',
         ?string $createdAt = null,
         ?string $updatedAt = null,
+        string $type = 'markdown',
     ): string {
         $id = $this->uuid4();
         $this->pdo->prepare(
-            'INSERT INTO notes (id, owner_id, folder_id, title, body, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, COALESCE(?, NOW(6)), COALESCE(?, NOW(6)))'
-        )->execute([$id, $ownerId ?? $this->aliceId, $folderId, $title, $body, $createdAt, $updatedAt]);
+            'INSERT INTO notes (id, owner_id, folder_id, title, body, type, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, COALESCE(?, NOW(6)), COALESCE(?, NOW(6)))'
+        )->execute([$id, $ownerId ?? $this->aliceId, $folderId, $title, $body, $type, $createdAt, $updatedAt]);
         return $id;
     }
 
