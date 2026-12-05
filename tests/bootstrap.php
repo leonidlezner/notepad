@@ -26,7 +26,7 @@ $GLOBALS['NOTEBOOK_TEST_DB_CONFIG'] = [
     'app_env' => 'test',
     'db_host' => $env['DB_HOST'] ?? '127.0.0.1',
     'db_port' => $env['DB_PORT'] ?? '3307',
-    'db_name' => $env['DB_TEST_NAME'] ?? 'notebook_test',
+    'db_name' => getenv('DB_TEST_NAME') ?: ($env['DB_TEST_NAME'] ?? 'notebook_test'),
     'db_user' => $env['DB_USER'] ?? 'notebook',
     'db_pass' => $env['DB_PASS'] ?? 'notebook',
 ];

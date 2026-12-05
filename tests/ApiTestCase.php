@@ -7,6 +7,7 @@ namespace Notebook\Tests;
 use Notebook\App;
 use Notebook\Request;
 use Notebook\Response;
+use Notebook\Sessions;
 
 /**
  * Base class for JSON API tests.
@@ -34,9 +35,11 @@ abstract class ApiTestCase extends AppTestCase
     {
         parent::setUp();
         $this->app = $this->makeApp();
-        $this->aliceId = $this->createUser('alice', self::PASSWORD)['id'];
-        $this->bobId = $this->createUser('bob', self::PASSWORD)['id'];
-        $this->loginAs('alice');
+        // Fixture users and alice's session are inserted directly (no password hashing per test); the real login flow
+        // is covered by the login tests, and loginAs() still goes through it.
+        $this->aliceId = TestUsers::insert($this->pdo, 'alice', self::PASSWORD);
+        $this->bobId = TestUsers::insert($this->pdo, 'bob', self::PASSWORD);
+        $this->cookies['alice'] = (new Sessions($this->pdo))->create($this->aliceId)[0];
     }
 
     protected function tearDown(): void

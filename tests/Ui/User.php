@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace Notebook\Tests\Ui;
 
-use Notebook\UserRepository;
+use Notebook\Tests\TestUsers;
+use Notebook\Username;
 
 final class User
 {
@@ -14,7 +15,7 @@ final class User
 
     public static function create(string $username, string $password): self
     {
-        $row = (new UserRepository(Db::pdo()))->create($username, $password);
-        return new self($row['id'], $row['username']);
+        $name = Username::normalize($username) ?? throw new \InvalidArgumentException('invalid username');
+        return new self(TestUsers::insert(Db::pdo(), $name, $password), $name);
     }
 }

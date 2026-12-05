@@ -29,18 +29,7 @@ final class Db
 
     public static function truncateAll(): void
     {
-        $pdo = self::pdo();
-        $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
-        try {
-            $tables = $pdo->query(
-                "SELECT table_name AS t FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name <> 'schema_migrations'"
-            )->fetchAll(PDO::FETCH_COLUMN);
-            foreach ($tables as $table) {
-                $pdo->exec('TRUNCATE TABLE `' . $table . '`');
-            }
-        } finally {
-            $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
-        }
+        \Notebook\Tests\TestDatabase::reset(self::pdo());
     }
 
     public static function nowUtc(): string

@@ -21,8 +21,9 @@ How to set up the project, run it, test it, and what to watch out for. For what 
 | Run the app | `php -c php-dev.ini -S localhost:8000 -t public public/router.php` |
 | New migration | add `migrations/NNN_name.sql` (next number), run `php bin/migrate.php` |
 | Users | `bin/create-user.php`, `bin/set-password.php`, `bin/delete-user.php` (add `--password-stdin` or `--yes` for scripts) |
-| API tests | `vendor/bin/phpunit --no-coverage` (about 3 min) |
-| UI tests | `vendor/bin/phpunit --testsuite ui --no-coverage` (about 2.5 min) |
+| API tests | `vendor/bin/phpunit --no-coverage` (about 2.5 min) |
+| UI tests | `php bin/test-ui.php` (parallel, 3 workers, about 1.3 min; `--workers=N`) or `vendor/bin/phpunit --testsuite ui --no-coverage` (one process, about 3.5 min) |
+| Suites a change needs | `php bin/test-changed.php` (prints the plan; `--run` runs it, one suite after the other) |
 | One class | add `--filter <Class>` |
 | Rebuild CodeMirror | `cd tools/codemirror && npm ci && npm run build` |
 | Rebuild marked and DOMPurify | `cd tools/vendor && npm ci && npm run build` |
@@ -34,7 +35,9 @@ Environment variables override the file. Keys: `APP_ENV`, `DB_HOST`, `DB_PORT`, 
 See the Layout section of `project-overview.md`. Adding an API area: a controller with `register(Router, ApiGuard)`, one line in `App::registerApi()`, queries in a repository, rules in a pure class (like `FolderGraph`). Adding frontend code: a module in `public/static/notes/js/`, imports acyclic (use `hooks` from `state.js` to call "upwards").
 
 ## Pitfalls we ran into
-- **Never run the API and UI suites at the same time.** Both truncate `notebook_test`, so they break each other. Run commands one after the other, and don't run two test commands in parallel tool calls.
+- **Test speed:** `tests/TestDatabase.php` resets the database with `DELETE` (only tables with an AUTO_INCREMENT column that hold rows are truncated). `tests/TestUsers.php` hashes each fixture password once per process, and API tests create alice's session directly instead of logging in. UI tests share one `php -S` and one browser per engine, and `openApp()` opens the app with a session cookie. Tests of hashing and login use `UserRepository`, `login()` or `loginAs()`.
+- **Parallel UI runs:** `bin/test-ui.php` splits the UI classes over workers, each with its own database (`notebook_test_1`, `_2`, ...) that it creates and migrates itself; the app's database user may create `notebook_test_*` (`docker/mysql-init/01-test-db.sql`; on an existing MySQL volume run `GRANT ALL PRIVILEGES ON \`notebook\\_test\\_%\`.* TO 'notebook'@'%';` once as root). The test database name comes from `DB_TEST_NAME`, and the environment overrides `.env`. More than 3 workers gains little (4 workers: 68 s, but machine load doubles and timeouts become likelier).
+- **Never run two commands on the same test database at once.** `phpunit` (API, and single-process UI) resets `notebook_test`, so they break each other. Run commands one after the other, and don't run two test commands in parallel tool calls.
 - **UI tests flake once in a while under machine load** (one random test, which passes when re-run alone). Re-run the class, and report it; don't hide it.
 - **The CSP blocks `eval`**, so Playwright's `waitForFunction` with a string fails. The UI tests poll with `evaluate()` instead.
 - **Playwright PHP has no download API.** An init script records client-side downloads (`window.__downloads`); the download tests check that.

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Notebook\Tests\Ui;
 
+use Notebook\Sessions;
 use PHPUnit\Framework\TestCase;
 use Playwright\Browser\BrowserContextInterface;
 use Playwright\Browser\BrowserInterface;
@@ -30,6 +31,10 @@ abstract class UiTestCase extends TestCase
 
     private static ?PlaywrightClient $client = null;
     private static ?BrowserInterface $browser = null;
+
+    /** One browser per engine and one php -S server for the whole run; every test gets its own context. */
+    private static array $browsers = [];
+    private static bool $shutdownRegistered = false;
 
     protected User $user;
     protected BrowserContextInterface $context;
@@ -68,28 +73,27 @@ abstract class UiTestCase extends TestCase
     {
         parent::setUpBeforeClass();
         Db::pdo();
-        self::$server = new PhpServer();
-        self::$server->start();
-        self::$baseUrl = self::$server->url;
-        try {
-            self::$client ??= PlaywrightFactory::create();
-            $builder = static::$browserName === 'firefox' ? self::$client->firefox() : self::$client->chromium();
-            self::$browser = $builder->withHeadless(true)->launch();
-        } catch (\Throwable $e) {
-            self::$server->stop();
-            throw $e;
+        if (!isset(self::$server)) {
+            self::$server = new PhpServer();
+            self::$server->start();
+            self::$baseUrl = self::$server->url;
         }
-    }
-
-    public static function tearDownAfterClass(): void
-    {
-        try {
-            self::$browser?->close();
-        } finally {
-            self::$browser = null;
-            self::$server->stop();
+        if (!self::$shutdownRegistered) {
+            self::$shutdownRegistered = true;
+            register_shutdown_function(static function (): void {
+                foreach (self::$browsers as $browser) {
+                    try {
+                        $browser->close();
+                    } catch (\Throwable) {
+                    }
+                }
+                self::$server->stop();
+            });
         }
-        parent::tearDownAfterClass();
+        self::$client ??= PlaywrightFactory::create();
+        $engine = static::$browserName;
+        self::$browsers[$engine] ??= ($engine === 'firefox' ? self::$client->firefox() : self::$client->chromium())->withHeadless(true)->launch();
+        self::$browser = self::$browsers[$engine];
     }
 
     protected function setUp(): void
@@ -141,9 +145,12 @@ abstract class UiTestCase extends TestCase
         $this->page->click('button[type=submit]');
     }
 
+    /** Opens the app as the fixture user through a session cookie, skipping the login form (and its password check). */
     protected function openApp(): void
     {
-        $this->login();
+        [$cookie] = (new Sessions(Db::pdo()))->create($this->user->id);
+        $this->context->addCookies([['name' => Sessions::COOKIE, 'value' => $cookie, 'url' => self::$baseUrl]]);
+        $this->page->goto(self::$baseUrl . '/');
         // #tree exists before the JS fetches the notes, so wait for the rendered tree:
         // either a row or the "No notes yet." hint.
         $this->page->waitForSelector('#tree .row, #tree .empty-tree', ['state' => 'attached']);
