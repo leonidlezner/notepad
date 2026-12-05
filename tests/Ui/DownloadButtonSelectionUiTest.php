@@ -99,10 +99,10 @@ final class DownloadButtonSelectionUiTest extends SelectionUiTestCase
         $this->assertFalse($this->downloadEnabled(), 'Download must be disabled after deselecting the open note');
     }
 
-    public function testReloadWithFolderSelectedDisablesDownload(): void
+    public function testReloadWithFolderSelectedAndNoNoteOpenDisablesDownload(): void
     {
         Folder::create(owner: $this->user, name: 'Projects');
-        $this->openNote('Alpha');
+        $this->openApp();
         $this->row('Projects')->locator('.label')->click();
         $this->page->waitForTimeout(100);
         $this->page->reload();

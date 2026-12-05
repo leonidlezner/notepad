@@ -64,6 +64,11 @@ export function restoreView(urlNoteId = null) {
     : null;
   const stored = typeof view.note === 'string' && noteIds.has(view.note) ? view.note : null;
   const noteId = urlNoteId ? (noteIds.has(urlNoteId) ? urlNoteId : null) : stored;
+  if (noteId) {
+    state.selection.clear();
+    state.selection.set(keyOf('note', noteId), { type: 'note', id: noteId });
+    state.selected = { type: 'note', id: noteId };
+  }
   const expandWithAncestors = (folderId) => {
     if (folderId) [folderId, ...ancestorsOf(folderId)].forEach((id) => state.expanded.add(id));
   };
