@@ -2,6 +2,7 @@ import { EditorView, basicSetup } from 'codemirror';
 import { Compartment, EditorState } from '@codemirror/state';
 import { markdown } from '@codemirror/lang-markdown';
 import { LanguageDescription } from '@codemirror/language';
+import { classHighlighter, highlightCode } from '@lezer/highlight';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { javascript } from '@codemirror/lang-javascript';
 import { python } from '@codemirror/lang-python';
@@ -15,24 +16,52 @@ import { go } from '@codemirror/lang-go';
 import { java } from '@codemirror/lang-java';
 import { cpp } from '@codemirror/lang-cpp';
 
-const lang = (name, alias, support) =>
-  LanguageDescription.of({ name, alias, load: () => Promise.resolve(support()) });
-const codeLanguages = [
-  lang('JavaScript', ['js', 'javascript', 'jsx'], () => javascript({ jsx: true })),
-  lang('TypeScript', ['ts', 'typescript', 'tsx'], () => javascript({ typescript: true, jsx: true })),
-  lang('Python', ['py', 'python'], python),
-  lang('JSON', ['json'], json),
-  lang('CSS', ['css'], css),
-  lang('HTML', ['html'], html),
-  lang('SQL', ['sql'], sql),
-  lang('YAML', ['yaml', 'yml'], yaml),
-  lang('Rust', ['rs', 'rust'], rust),
-  lang('Go', ['go', 'golang'], go),
-  lang('Java', ['java'], java),
-  lang('C++', ['c', 'cpp', 'c++', 'h'], cpp),
+// One table feeds the editor's fenced-code highlighting and the preview's: [name, aliases, support factory].
+const languages = [
+  ['JavaScript', ['js', 'javascript', 'jsx'], () => javascript({ jsx: true })],
+  ['TypeScript', ['ts', 'typescript', 'tsx'], () => javascript({ typescript: true, jsx: true })],
+  ['Python', ['py', 'python'], python],
+  ['JSON', ['json'], json],
+  ['CSS', ['css'], css],
+  ['HTML', ['html'], html],
+  ['SQL', ['sql'], sql],
+  ['YAML', ['yaml', 'yml'], yaml],
+  ['Rust', ['rs', 'rust'], rust],
+  ['Go', ['go', 'golang'], go],
+  ['Java', ['java'], java],
+  ['C++', ['c', 'cpp', 'c++', 'h'], cpp],
 ];
+const codeLanguages = languages.map(([name, alias, support]) =>
+  LanguageDescription.of({ name, alias, load: () => Promise.resolve(support()) }));
+
+const supports = new Map();
+const escapeHtml = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+function parserFor(name) {
+  const key = name.toLowerCase();
+  const entry = languages.find(([title, alias]) => title.toLowerCase() === key || alias.includes(key));
+  if (!entry) return null;
+  if (!supports.has(entry)) supports.set(entry, entry[2]());
+  return supports.get(entry).language.parser;
+}
+
+// HTML for `code` with Lezer token classes (tok-keyword, tok-string, ...), or null for an unknown language.
+function highlight(code, name) {
+  const parser = parserFor(name);
+  if (!parser) return null;
+  let html = '';
+  highlightCode(
+    code,
+    parser.parse(code),
+    classHighlighter,
+    (text, classes) => { html += classes ? `<span class="${classes}">${escapeHtml(text)}</span>` : escapeHtml(text); },
+    () => { html += '\n'; },
+  );
+  return html;
+}
 
 window.NotebookEditor = {
+  highlight,
   create({ parent, doc = '', onChange }) {
     let silent = false;
     const readOnly = new Compartment();
