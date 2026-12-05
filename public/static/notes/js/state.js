@@ -5,6 +5,7 @@ export const userId = document.body.dataset.userId;
 export const csrfToken = document.querySelector('#logout-form [name=csrf_token]').value;
 export const draftPrefix = `notebook:${userId}:draft:`;
 export const viewKey = `notebook:${userId}:ui`;
+export const binKey = `notebook:${userId}:bin`;
 export const sidebarKey = `notebook:${userId}:sidebar`;
 export const expandedKey = `notebook:${userId}:expanded`;
 
@@ -15,6 +16,8 @@ export const el = {
   rename: $('btn-rename'), del: $('btn-delete'), syncScroll: $('btn-scroll-sync'),
   viewEditor: $('btn-view-editor'), viewSplit: $('btn-view-split'), viewPreview: $('btn-view-preview'), panes: $('panes'),
   status: $('status'),
+  sidebar: $('sidebar'), bin: $('bin'), binToggle: $('bin-toggle'), binCount: $('bin-count'), binList: $('bin-list'), binDivider: $('bin-divider'), emptyBin: $('btn-empty-bin'),
+  binBanner: $('bin-banner'), restoreOpen: $('btn-restore-open'),
   tree: $('tree'), editor: $('editor'), empty: $('empty'),
   title: $('title'), preview: $('preview'),
   logout: $('logout-form'),
@@ -24,6 +27,7 @@ export const state = {
   folders: [],
   notes: [],
   expanded: new Set(),
+  bin: { folders: [], notes: [] }, // top-level entries of the bin
   selected: null, // the last-clicked item (anchor): { type: 'folder' | 'note', id }
   selection: new Map(), // key `${type}:${id}` -> { type, id }
   visible: [], // rows in render order, for Shift ranges
@@ -40,5 +44,6 @@ export const flags = {
 export const hooks = {
   renderTree() {},
   refreshControls() {},
+  renderBin() {},
   loadTree() {},
 };

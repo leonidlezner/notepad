@@ -35,10 +35,12 @@ final class BulkDeleteUiTest extends SelectionUiTestCase
         $this->assertCount(1, $confirms);
         $this->assertStringContainsString('3 note', $confirms[0]);
         $this->assertStringContainsString('2 folder', $confirms[0]);
-        $titles = Note::column('title');
+        $titles = Note::column('title', deleted_at: null);
         sort($titles);
         $this->assertSame(['Keep'], $titles);
-        $this->assertSame(0, Folder::count());
+        $this->assertSame(0, Folder::count(deleted_at: null));
+        $this->assertSame(3, Note::count(binned: true));
+        $this->assertSame(2, Folder::count(binned: true));
     }
 
     public function testDismissedBulkDeleteDeletesNothing(): void
@@ -67,7 +69,7 @@ final class BulkDeleteUiTest extends SelectionUiTestCase
         $this->ctrlClick('N2');
         $this->page->click('#btn-delete');
         $this->page->waitForSelector('#editor[hidden]', ['state' => 'attached']);
-        $this->assertSame(0, Note::count());
+        $this->assertSame(0, Note::count(deleted_at: null));
         $this->assertSame([], $this->draftKeys());
     }
 
@@ -86,7 +88,7 @@ final class BulkDeleteUiTest extends SelectionUiTestCase
         $this->ctrlClick('Projects');
         $this->page->click('#btn-delete');
         $this->page->waitForSelector('#editor[hidden]', ['state' => 'attached']);
-        $this->assertSame(0, Note::count());
+        $this->assertSame(0, Note::count(deleted_at: null));
         $this->assertSame([], $this->draftKeys());
     }
 }

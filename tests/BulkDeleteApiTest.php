@@ -19,10 +19,10 @@ final class BulkDeleteApiTest extends BulkApiTestCase
 
         $this->assertSame(200, $response->status(), $response->body());
         $this->assertSame(['deleted' => ['folders' => 1, 'notes' => 2]], $response->decoded());
-        $this->assertNull($this->noteRow($n1));
-        $this->assertNull($this->noteRow($n2));
-        $this->assertNull($this->folderRow($folder));
-        $this->assertSame([$keep], array_keys($this->noteFolders()));
+        $this->assertNoteBinned($n1);
+        $this->assertNoteBinned($n2);
+        $this->assertFolderBinned($folder);
+        $this->assertSame([$keep], array_keys($this->aliveNoteFolders()));
     }
 
     public function testDeleteFolderCascadesToContents(): void
@@ -36,10 +36,10 @@ final class BulkDeleteApiTest extends BulkApiTestCase
 
         $this->assertSame(200, $response->status(), $response->body());
         $this->assertSame(1, $response->decoded()['deleted']['folders']);
-        $this->assertSame(0, $this->folderCount());
-        $this->assertSame(0, $this->noteCount());
-        $this->assertNull($this->noteRow($a));
-        $this->assertNull($this->noteRow($b));
+        $this->assertSame(0, $this->liveFolderCount());
+        $this->assertSame(0, $this->liveNoteCount());
+        $this->assertNoteBinned($a);
+        $this->assertNoteBinned($b);
     }
 
     public function testDeleteLeavesOtherUsersDataUntouched(): void
@@ -53,10 +53,11 @@ final class BulkDeleteApiTest extends BulkApiTestCase
 
         $this->assertSame(200, $response->status(), $response->body());
         $this->assertSame(['deleted' => ['folders' => 1, 'notes' => 0]], $response->decoded());
-        $this->assertSame(1, $this->folderCount());
+        $this->assertSame(1, $this->liveFolderCount());
         $this->assertSame($theirsFolder, $this->folderRow($theirsFolder)['id']);
         $this->assertSame($theirsFolder, $this->noteRow($theirsNote)['folder_id']);
-        $this->assertSame(1, $this->noteCount());
+        $this->assertNull($this->noteRow($theirsNote)['deleted_at']);
+        $this->assertSame(1, $this->liveNoteCount());
     }
 
     public function testItemsNestedInSelectedFolderAreIgnoredOnDelete(): void
@@ -70,8 +71,8 @@ final class BulkDeleteApiTest extends BulkApiTestCase
 
         $this->assertSame(200, $response->status(), $response->body());
         $this->assertSame(['deleted' => ['folders' => 1, 'notes' => 0]], $response->decoded());
-        $this->assertSame(0, $this->folderCount());
-        $this->assertSame(0, $this->noteCount());
+        $this->assertSame(0, $this->liveFolderCount());
+        $this->assertSame(0, $this->liveNoteCount());
     }
 
     public function testDeleteOnlyNotes(): void
@@ -83,7 +84,9 @@ final class BulkDeleteApiTest extends BulkApiTestCase
 
         $this->assertSame(200, $response->status(), $response->body());
         $this->assertSame(['deleted' => ['folders' => 0, 'notes' => 2]], $response->decoded());
-        $this->assertSame(0, $this->noteCount());
+        $this->assertSame(0, $this->liveNoteCount());
+        $this->assertNoteBinned($n1);
+        $this->assertNoteBinned($n2);
     }
 
     public function testDuplicateIdsAreCountedOnceOnDelete(): void
@@ -103,7 +106,7 @@ final class BulkDeleteApiTest extends BulkApiTestCase
         $response = $this->delete([$this->item('note', $note)], null);
 
         $this->assertJsonError($response, 401, 'authentication required');
-        $this->assertNotNull($this->noteRow($note));
+        $this->assertNoteAlive($note);
     }
 
     public function testDeleteEnforcesCsrf(): void
@@ -114,7 +117,7 @@ final class BulkDeleteApiTest extends BulkApiTestCase
         $response = $this->rawApi('POST', self::DELETE_URL, (string) $body, 'alice', null);
 
         $this->assertJsonError($response, 403, 'CSRF verification failed');
-        $this->assertNotNull($this->noteRow($note));
+        $this->assertNoteAlive($note);
     }
 
     public function testWrongMethodIsNotAllowedAfterAuth(): void
@@ -152,7 +155,7 @@ final class BulkDeleteApiTest extends BulkApiTestCase
         }
         $this->assertSame(400, $this->rawApi('POST', self::DELETE_URL, '{not json', 'alice', $this->csrfOf('alice'))->status());
         $this->assertSame(400, $this->rawApi('POST', self::DELETE_URL, '[1, 2]', 'alice', $this->csrfOf('alice'))->status());
-        $this->assertNotNull($this->noteRow($note));
+        $this->assertNoteAlive($note);
     }
 
     public function testMoreThan1000ItemsIsBadRequest(): void
@@ -174,21 +177,21 @@ final class BulkDeleteApiTest extends BulkApiTestCase
         $response = $this->delete([$this->item('note', $own), $this->item('note', $theirs)]);
 
         $this->assertJsonError($response, 404, 'not found');
-        $this->assertNotNull($this->noteRow($own));
-        $this->assertNotNull($this->noteRow($theirs));
+        $this->assertNoteAlive($own);
+        $this->assertNoteAlive($theirs);
     }
 
     public function testForeignFolderIsNotFound(): void
     {
         $this->assertDeleteEndpointLive();
         $foreign = $this->insertFolder('X', null, $this->bobId);
-        $this->insertNote('Theirs', $foreign, $this->bobId);
+        $foreignNote = $this->insertNote('Theirs', $foreign, $this->bobId);
 
         $response = $this->delete([$this->item('folder', $foreign)]);
 
         $this->assertJsonError($response, 404, 'not found');
-        $this->assertNotNull($this->folderRow($foreign));
-        $this->assertSame(1, $this->noteCount());
+        $this->assertFolderAlive($foreign);
+        $this->assertNoteAlive($foreignNote);
     }
 
     public function testMissingItemIsNotFound(): void
@@ -199,7 +202,7 @@ final class BulkDeleteApiTest extends BulkApiTestCase
         $response = $this->delete([$this->item('note', $own), $this->item('folder', $this->uuid4())]);
 
         $this->assertJsonError($response, 404, 'not found');
-        $this->assertNotNull($this->noteRow($own));
+        $this->assertNoteAlive($own);
     }
 
     public function testValidationRunsBeforeNotFound(): void
@@ -209,6 +212,13 @@ final class BulkDeleteApiTest extends BulkApiTestCase
         $response = $this->delete([$this->item('bogus', $foreign)]);
 
         $this->assertSame(400, $response->status(), $response->body());
-        $this->assertNotNull($this->noteRow($foreign));
+        $this->assertNoteAlive($foreign);
+    }
+
+    /** @return array<string, ?string> id => folder id of the alive notes of alice and bob */
+    private function aliveNoteFolders(): array
+    {
+        return $this->pdo->query('SELECT id, folder_id FROM notes WHERE deleted_at IS NULL ORDER BY id')
+            ->fetchAll(\PDO::FETCH_KEY_PAIR);
     }
 }

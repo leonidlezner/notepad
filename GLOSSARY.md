@@ -17,3 +17,5 @@
 - **Sidebar**: the tree panel. Collapsible with the toolbar toggle; in the compact layout it is an overlay.
 - **Compact layout**: the layout below 768px window width: sidebar collapsed (overlay), Editor/Preview only (no split), larger tap targets. See `docs/adr/0008-compact-layout.md`.
 - **View mode**: which panes the note area shows: editor only, split (editor and preview) or preview only. Stored per user in `localStorage`; split is the default.
+- **Soft delete / Bin**: deleting a note or folder only marks it (`deleted_at`) and moves it to the bin; it disappears from the tree and every normal API route. The bin lists the top-level binned items. See `docs/adr/0010-soft-delete.md`.
+- **Restore**: taking a bin entry back, with everything binned together with it, into its original parent (or the top level).

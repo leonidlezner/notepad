@@ -45,7 +45,7 @@ The folder plus `folder_count` and `note_count`: how many subfolders (at any dep
 Body `{"name": "New name"}`. Answers `200` like the GET.
 
 ### `DELETE /api/folders/<id>/`
-Deletes the folder with all its subfolders and notes. Answers `204`.
+Moves the folder with all its subfolders and notes to the bin (soft delete, see below). Answers `204`.
 
 ### `POST /api/notes/`
 Body `{"folder": "<folder id>"}` (optional). Creates an "Untitled" note with an empty body and answers `201` with the note.
@@ -71,6 +71,21 @@ Body `{"items": [{"type": "folder", "id": "…"}, {"type": "note", "id": "…"}]
 
 ### `POST /api/delete/`
 Body `{"items": [...]}` like `/api/move/`. Answers `200 {"deleted": {"folders": n, "notes": n}}` counting the selected top-level items. All or nothing; a missing or foreign item gives 404 and nothing is deleted.
+
+## The bin (soft delete)
+Every delete (`DELETE /api/notes/<id>/`, `DELETE /api/folders/<id>/`, `POST /api/delete/`) only sets `deleted_at` on the item and, for a folder, on everything inside it, all with the same timestamp. Binned items are 404 on every route above (and absent from `/api/tree/`, counts and moves), like missing items. All routes below follow the usual check order (401, 403, 405, validation, 404); another user's items are 404.
+
+### `GET /api/bin/`
+`{"folders": [...], "notes": [...]}`: only the top-level bin entries, meaning items whose parent is not binned at the same time (so one entry per folder you deleted; an item that was binned earlier inside a later-deleted folder is its own entry). Folders have `id`, `name`, `parent`, `deleted_at`; notes `id`, `title`, `folder`, `deleted_at`. Most recently deleted first.
+
+### `DELETE /api/bin/`
+Empties the bin: permanently removes every binned folder and note of the user (inner items too) in one transaction under the per-user lock, leaf folders first. Answers `200 {"deleted": {"folders": n, "notes": n}}` with the rows removed (zeros for an empty bin). Live items and other users' items are untouched. There is no undo.
+
+### `GET /api/bin/notes/<id>/`
+A binned note (also one inside a binned folder): `id`, `title`, `folder`, `body`, `updated_at`, `deleted_at`. 404 for live, missing or foreign notes.
+
+### `POST /api/bin/restore/`
+Body `{"type": "note" | "folder", "id": "<uuid>"}`. Restores a top-level bin entry with everything binned together with it. Answers `200 {"restored": {"folders": n, "notes": n}}`. The item goes back under its original parent if that is alive and the 64-level limit still holds, otherwise to the top level. `updated_at` never changes. 404 for live items, items inside another binned entry, missing or foreign ones; 400 for a bad `type` or `id`.
 
 ## Validation
 - Names, titles and bodies must be strings. A `parent`, `folder`, `target` or item id must be a valid UUID string.

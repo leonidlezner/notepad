@@ -88,7 +88,8 @@ final class NoteApiTest extends ApiTestCase
 
         $this->assertSame(204, $response->status());
         $this->assertSame('', $response->body());
-        $this->assertSame(0, $this->noteCount());
+        $this->assertNoteBinned($note);
+        $this->assertSame(0, $this->liveNoteCount());
     }
 
     public function testNotesCollectionRejectsGetWithMethodNotAllowed(): void

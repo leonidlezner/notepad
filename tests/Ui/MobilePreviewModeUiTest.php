@@ -61,9 +61,9 @@ final class MobilePreviewModeUiTest extends UiTestCase
 
     private function openNote(string $title): void
     {
-        if (!$this->visible('#tree')) {
+        if (!$this->visible('#sidebar')) {
             $this->page->click('#btn-sidebar');
-            $this->page->waitForFunction('document.getElementById("tree").getClientRects().length > 0');
+            $this->page->waitForFunction('document.getElementById("sidebar").getClientRects().length > 0');
         }
         $this->row($title)->click();
         $this->page->waitForFunction('document.getElementById("title").value === ' . json_encode($title));
