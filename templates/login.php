@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Log in - Notebook</title>
-  <link rel="stylesheet" href="/static/notes/style.css">
+  <link rel="stylesheet" href="<?= View::e(View::asset('/static/notes/style.css')) ?>">
 </head>
 <body class="login-page">
   <main class="login">
