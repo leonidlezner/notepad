@@ -21,6 +21,7 @@ How to set up the project, run it, test it, and what to watch out for. For what 
 | Run the app | `php -c php-dev.ini -S localhost:8000 -t public public/router.php` |
 | New migration | add `migrations/NNN_name.sql` (next number), run `php bin/migrate.php` |
 | CI scanning | `.github/workflows/code-scanning.yml`: CodeQL (JavaScript and the workflow files; CodeQL does not support PHP) and PHPStan, on pushes and pull requests to `main` and weekly |
+| SonarQube Cloud | `sonar-project.properties` (organization, project key) and `.sonar.env` (token, git-ignored; see `.sonar.env.example`); `php bin/sonar-issues.php [--json] [--branch=X] [--pull-request=N]` lists the open issues |
 | Backup | `bin/backup.php [file]` dumps the whole database as SQL (`src/Backup.php`) |
 | Users | `bin/create-user.php`, `bin/set-password.php`, `bin/delete-user.php` (add `--password-stdin` or `--yes` for scripts) |
 | API tests | `vendor/bin/phpunit --no-coverage` (about 2.5 min) |
