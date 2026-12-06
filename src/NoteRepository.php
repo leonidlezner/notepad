@@ -20,7 +20,7 @@ final class NoteRepository
     {
         $stmt = $this->pdo->prepare('SELECT id, folder_id, title, type FROM notes WHERE owner_id = ? AND deleted_at IS NULL ORDER BY title, created_at');
         $stmt->execute([$owner]);
-        return $stmt->fetchAll();
+        return array_values($stmt->fetchAll());
     }
 
     /** @return array<string, mixed>|null */
@@ -59,15 +59,39 @@ final class NoteRepository
         return $id;
     }
 
-    /** Saves title and body and moves updated_at strictly forward, so a save is always visible to the conflict check. */
-    public function save(string $id, string $title, string $body): void
+    /**
+     * Like find(), but locks the row until the end of the transaction, so a conflict check and the update that follows
+     * cannot interleave with another save.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function findForUpdate(int $owner, string $id): ?array
     {
-        $this->pdo->prepare(
-            'UPDATE notes SET title = ?, body = ?, updated_at = GREATEST(NOW(6), updated_at + INTERVAL 1 MICROSECOND) WHERE id = ?'
-        )->execute([$title, $body, $id]);
+        $stmt = $this->pdo->prepare('SELECT id, folder_id, title, type, body, updated_at FROM notes WHERE id = ? AND owner_id = ? AND deleted_at IS NULL FOR UPDATE');
+        $stmt->execute([$id, $owner]);
+        $row = $stmt->fetch();
+        return $row === false ? null : $row;
     }
 
-    /** Moves notes without touching updated_at: a move is not an edit. @param list<string> $ids */
+    /**
+     * Saves title and body and moves updated_at strictly forward, so a save is always visible to the conflict check.
+     * Only the owner's live notes are saved; false means there was no such note.
+     */
+    public function save(int $owner, string $id, string $title, string $body): bool
+    {
+        $stmt = $this->pdo->prepare(
+            'UPDATE notes SET title = ?, body = ?, updated_at = GREATEST(NOW(6), updated_at + INTERVAL 1 MICROSECOND) '
+            . 'WHERE id = ? AND owner_id = ? AND deleted_at IS NULL'
+        );
+        $stmt->execute([$title, $body, $id, $owner]);
+        return $stmt->rowCount() > 0;
+    }
+
+    /**
+     * Moves notes without touching updated_at: a move is not an edit.
+     *
+     * @param list<string> $ids
+     */
     public function setFolder(int $owner, array $ids, ?string $folderId): void
     {
         $this->inChunks($ids, fn (string $marks, array $chunk) => $this->pdo
@@ -75,7 +99,11 @@ final class NoteRepository
             ->execute([$folderId, $owner, ...$chunk]));
     }
 
-    /** Moves notes to the bin. @param list<string> $ids */
+    /**
+     * Moves notes to the bin.
+     *
+     * @param list<string> $ids
+     */
     public function delete(int $owner, array $ids, ?string $at = null): void
     {
         $at ??= Database::now($this->pdo);
@@ -99,7 +127,7 @@ final class NoteRepository
             . 'ORDER BY n.deleted_at DESC, n.title, n.created_at'
         );
         $stmt->execute([$owner]);
-        return $stmt->fetchAll();
+        return array_values($stmt->fetchAll());
     }
 
     /** @return array<string, mixed>|null a binned note, top-level in the bin or not */
@@ -126,7 +154,11 @@ final class NoteRepository
             ->execute([$folderId, $owner, $id]);
     }
 
-    /** Takes the notes that were binned together with these folders out of the bin. @param list<string> $folderIds */
+    /**
+     * Takes the notes that were binned together with these folders out of the bin.
+     *
+     * @param list<string> $folderIds
+     */
     public function restoreInFolders(int $owner, array $folderIds, string $deletedAt): void
     {
         $this->inChunks($folderIds, fn (string $marks, array $chunk) => $this->pdo
@@ -134,7 +166,11 @@ final class NoteRepository
             ->execute([$owner, $deletedAt, ...$chunk]));
     }
 
-    /** Number of notes directly in any of the folders. @param list<string> $folderIds */
+    /**
+     * Number of notes directly in any of the folders.
+     *
+     * @param list<string> $folderIds
+     */
     public function countInFolders(int $owner, array $folderIds): int
     {
         $count = 0;

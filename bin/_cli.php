@@ -19,6 +19,9 @@ function cli_fail(string $message): never
     exit(1);
 }
 
+/**
+ * @param list<string> $argv
+ */
 function cli_password(array $argv, string $prompt = 'Password: '): string
 {
     if (in_array('--password-stdin', $argv, true) || !stream_isatty(STDIN)) {
@@ -32,6 +35,9 @@ function cli_password(array $argv, string $prompt = 'Password: '): string
     return $password;
 }
 
+/**
+ * @param list<string> $argv
+ */
 function cli_username(array $argv): string
 {
     $args = array_values(array_filter(array_slice($argv, 1), fn (string $a): bool => !str_starts_with($a, '--')));

@@ -20,7 +20,11 @@ final class Migrator
             . 'version VARCHAR(255) NOT NULL PRIMARY KEY, applied_at DATETIME(6) NOT NULL'
             . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
         );
-        $done = $this->pdo->query('SELECT version FROM schema_migrations')->fetchAll(PDO::FETCH_COLUMN);
+        $statement = $this->pdo->query('SELECT version FROM schema_migrations');
+        if ($statement === false) {
+            throw new \RuntimeException('Could not read the applied migrations.');
+        }
+        $done = $statement->fetchAll(PDO::FETCH_COLUMN);
         $files = glob(rtrim($this->dir, '/') . '/*.sql') ?: [];
         sort($files);
         $applied = [];

@@ -4,13 +4,10 @@ declare(strict_types=1);
 
 namespace Notebook;
 
-use PDO;
-
 /** The bin: listing binned items, reading a binned note and restoring an item. */
 final class BinController
 {
     public function __construct(
-        private PDO $pdo,
         private FolderRepository $folders,
         private NoteRepository $notes,
         private UserRepository $users,
@@ -34,14 +31,16 @@ final class BinController
 
     private function empty(Request $request, int $owner): Response
     {
-        $deleted = Database::transaction($this->pdo, function () use ($owner): array {
-            $this->users->lock($owner);
+        $deleted = $this->users->locked($owner, function () use ($owner): array {
             $notes = $this->notes->purgeBinned($owner);
             return ['folders' => $this->folders->purgeBinned($owner), 'notes' => $notes];
         });
         return Response::json(['deleted' => $deleted]);
     }
 
+    /**
+     * @param array<string, string> $params
+     */
     private function showNote(Request $request, int $owner, array $params): Response
     {
         $note = $this->notes->findBinned($owner, strtolower($params['id'])) ?? throw new NotFound();
@@ -57,8 +56,7 @@ final class BinController
         }
         $id = Input::uuid($data, 'id') ?? throw new ValidationFailed('id is required');
 
-        $restored = Database::transaction($this->pdo, function () use ($owner, $type, $id): array {
-            $this->users->lock($owner);
+        $restored = $this->users->locked($owner, function () use ($owner, $type, $id): array {
             return $type === 'note' ? $this->restoreNote($owner, $id) : $this->restoreFolder($owner, $id);
         });
         return Response::json(['restored' => $restored]);
@@ -101,7 +99,9 @@ final class BinController
         return ['folders' => count($ids), 'notes' => $noteCount];
     }
 
-    /** @param list<array<string, mixed>> $topLevel */
+    /**
+     * @param list<array<string, mixed>> $topLevel
+     */
     private function isTopLevel(array $topLevel, string $id): bool
     {
         foreach ($topLevel as $row) {

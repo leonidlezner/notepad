@@ -102,6 +102,22 @@ final class UserRepository
         $this->pdo->prepare('SELECT id FROM users WHERE id = ? FOR UPDATE')->execute([$id]);
     }
 
+    /**
+     * Runs `$work` in a transaction that holds the user's lock, for rules that read the folder tree and then write.
+     * Transactions do not nest.
+     *
+     * @template T
+     * @param callable(): T $work
+     * @return T
+     */
+    public function locked(int $owner, callable $work): mixed
+    {
+        return Database::transaction($this->pdo, function () use ($owner, $work): mixed {
+            $this->lock($owner);
+            return $work();
+        });
+    }
+
     public function delete(int $id): void
     {
         // Remove folders leaf first: MySQL stops foreign key cascades after 15 levels, so a deep tree can't go in one go.

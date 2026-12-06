@@ -48,6 +48,7 @@ final class RestoreViewUiTest extends SelectionUiTestCase
         $this->row('Deep')->waitFor();
         $this->assertTrue($this->row('Inner')->isVisible());
         $this->assertTrue($this->isSelected('Deep'));
+        $this->page->waitForFunction('document.getElementById("title").value === "Deep"');
         $this->assertSame('Deep', $this->page->inputValue('#title'));
         $this->assertSame('deep text', $this->bodyText());
     }
@@ -67,6 +68,7 @@ final class RestoreViewUiTest extends SelectionUiTestCase
         $this->reloadTree();
         $this->row('N1')->waitFor();
         $this->assertSame(['N2'], $this->sortedSelectedNames());
+        $this->page->waitForFunction('document.getElementById("title").value === "N2"');
         $this->assertSame('N2', $this->page->inputValue('#title'));
         // Anchor is N2: shift-click N5 selects N2..N5, not N3..N5.
         $this->shiftClick('N5');

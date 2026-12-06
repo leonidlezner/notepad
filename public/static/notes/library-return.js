@@ -5,22 +5,22 @@
 const SENT = 'The library was sent to your drawing. You can close this tab.';
 const NOT_FOUND = 'Could not find the drawing tab. Open the drawing in Notebook and add the library again.';
 
-const status = document.getElementById('status');
+const line = document.getElementById('status');
 const hash = window.location.hash;
 
 if (!new URLSearchParams(hash.slice(1)).get('addLibrary')) {
-  status.textContent = NOT_FOUND;
+  line.textContent = NOT_FOUND;
 } else {
   const channel = new BroadcastChannel('notebook-library');
   let sent = false;
   channel.onmessage = (event) => {
     if (!event.data || event.data.type !== 'ack') return;
     sent = true;
-    status.textContent = SENT;
+    line.textContent = SENT;
     window.close();
   };
   channel.postMessage({ type: 'add', hash });
   setTimeout(() => {
-    if (!sent) status.textContent = NOT_FOUND;
+    if (!sent) line.textContent = NOT_FOUND;
   }, 3000);
 }

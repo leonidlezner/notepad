@@ -25,6 +25,8 @@ How to set up the project, run it, test it, and what to watch out for. For what 
 | UI tests | `php bin/test-ui.php` (parallel, 3 workers, about 1.3 min; `--workers=N`) or `vendor/bin/phpunit --testsuite ui --no-coverage` (one process, about 3.5 min) |
 | Suites a change needs | `php bin/test-changed.php` (prints the plan; `--run` runs it, one suite after the other) |
 | One class | add `--filter <Class>` |
+| All checks | `composer check`: PHP syntax, PHPStan level 8 (`phpstan.neon`), ESLint (`tools/lint`, `npm ci` there once), then the suites the change needs |
+| One check | `composer lint:php`, `composer analyse`, `composer lint:js` |
 | Rebuild Excalidraw | `cd tools/excalidraw && npm ci && npm run build` (writes `public/static/notes/vendor/excalidraw/`) |
 | Rebuild CodeMirror | `cd tools/codemirror && npm ci && npm run build` |
 | Rebuild marked and DOMPurify | `cd tools/vendor && npm ci && npm run build` |
@@ -46,7 +48,7 @@ See the Layout section of `project-overview.md`. Adding an API area: a controlle
 - **MySQL's collation ignores invisible characters when comparing strings**, so a padded username could match another account. `Username::normalize` is the single rule for names.
 - **MySQL stops foreign key cascades after 15 levels.** Emptying the bin (`FolderRepository::purgeBinned`) and deleting a user remove leaf folders first, round by round.
 - **Deletes are soft** (ADR 0010): every new read query must filter `deleted_at IS NULL`, and `FolderRepository::parents()` (the input of `FolderGraph`) only contains live folders.
-- **Rules that read the tree and then write need the per-user lock** (`UserRepository::lock`), otherwise two concurrent requests can both pass the cycle or depth check.
+- **Rules that read the tree and then write need the per-user lock** (`UserRepository::locked()`; the lower-level `lock()` only inside an open transaction), otherwise two concurrent requests can both pass the cycle or depth check.
 - **A move is not an edit.** It must not change a note's `updated_at`, or the open note gets a false conflict.
 - **PHPUnit keeps finished tests in memory.** Tests release their PDO connection in `tearDown` (and run the cycle collector), or MySQL runs out of connections.
 - **`php-dev.ini` is needed** so PHP doesn't print its startup warning for oversized request bodies before any code runs.

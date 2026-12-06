@@ -12,7 +12,9 @@ final class Response
     /** @var array<string, string> lowercase name => name as given */
     private array $names = [];
 
-    /** @param array<string, string> $headers */
+    /**
+     * @param array<string, string> $headers
+     */
     public function __construct(private int $status = 200, private string $body = '', array $headers = [])
     {
         foreach ($headers as $name => $value) {

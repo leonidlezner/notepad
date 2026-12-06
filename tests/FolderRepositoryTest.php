@@ -136,9 +136,39 @@ final class FolderRepositoryTest extends DatabaseTestCase
         $alice = $this->user('alice');
         $id = $this->folder($alice, null, 'Old');
 
-        $this->repo()->rename($id, 'New');
+        $this->assertTrue($this->repo()->rename($alice, $id, 'New'));
 
         $this->assertSame('New', $this->repo()->find($alice, $id)['name']);
+    }
+
+    public function testRenameToTheSameNameReturnsTrue(): void
+    {
+        $alice = $this->user('alice');
+        $id = $this->folder($alice, null, 'Same');
+
+        $this->assertTrue($this->repo()->rename($alice, $id, 'Same'));
+    }
+
+    public function testRenameOfAnotherUsersFolderChangesNothingAndReturnsFalse(): void
+    {
+        $alice = $this->user('alice');
+        $bob = $this->user('bob');
+        $id = $this->folder($alice, null, 'Alices');
+
+        $this->assertFalse($this->repo()->rename($bob, $id, 'Hacked'));
+
+        $this->assertSame('Alices', $this->pdo->query("SELECT name FROM folders WHERE id = '$id'")->fetchColumn());
+    }
+
+    public function testRenameOfBinnedFolderChangesNothingAndReturnsFalse(): void
+    {
+        $alice = $this->user('alice');
+        $id = $this->folder($alice, null, 'Binned');
+        $this->pdo->prepare('UPDATE folders SET deleted_at = NOW(6) WHERE id = ?')->execute([$id]);
+
+        $this->assertFalse($this->repo()->rename($alice, $id, 'Renamed'));
+
+        $this->assertSame('Binned', $this->repo()->findBinned($alice, $id)['name']);
     }
 
     public function testSetParentMovesOnlyOwnersFolders(): void

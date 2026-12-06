@@ -4,12 +4,9 @@ declare(strict_types=1);
 
 namespace Notebook;
 
-use PDO;
-
 final class FolderController
 {
     public function __construct(
-        private PDO $pdo,
         private FolderRepository $folders,
         private NoteRepository $notes,
         private UserRepository $users,
@@ -34,8 +31,7 @@ final class FolderController
             throw new ValidationFailed('name is required');
         }
         $parentId = Input::uuid($data, 'parent');
-        $id = Database::transaction($this->pdo, function () use ($owner, $parentId, $name): string {
-            $this->users->lock($owner);
+        $id = $this->users->locked($owner, function () use ($owner, $parentId, $name): string {
             if ($parentId !== null && $this->folders->find($owner, $parentId) === null) {
                 throw new NotFound();
             }
@@ -48,27 +44,37 @@ final class FolderController
         return Response::json(Presenter::folder($this->own($owner, $id)), 201);
     }
 
+    /**
+     * @param array<string, string> $params
+     */
     private function show(Request $request, int $owner, array $params): Response
     {
         return $this->withCounts($owner, $this->own($owner, $params['id']));
     }
 
+    /**
+     * @param array<string, string> $params
+     */
     private function rename(Request $request, int $owner, array $params): Response
     {
-        $folder = $this->own($owner, $params['id']);
         $name = Input::text(ApiGuard::body($request), 'name', Input::MAX_NAME_LENGTH);
         if ($name === '') {
             throw new ValidationFailed('name is required');
         }
-        $this->folders->rename($folder['id'], $name);
-        return $this->withCounts($owner, $this->own($owner, $folder['id']));
+        $id = strtolower($params['id']);
+        if (!$this->folders->rename($owner, $id, $name)) {
+            throw new NotFound();
+        }
+        return $this->withCounts($owner, $this->own($owner, $id));
     }
 
+    /**
+     * @param array<string, string> $params
+     */
     private function delete(Request $request, int $owner, array $params): Response
     {
         $folder = $this->own($owner, $params['id']);
-        Database::transaction($this->pdo, function () use ($owner, $folder): void {
-            $this->users->lock($owner);
+        $this->users->locked($owner, function () use ($owner, $folder): void {
             $this->folders->delete($owner, [$folder['id']]);
         });
         return new Response(204);
@@ -80,7 +86,11 @@ final class FolderController
         return $this->folders->find($owner, strtolower($id)) ?? throw new NotFound();
     }
 
-    /** The folder plus how much is inside it (for the delete confirmation). */
+    /**
+     * The folder plus how much is inside it (for the delete confirmation).
+     *
+     * @param array<string, mixed> $folder
+     */
     private function withCounts(int $owner, array $folder): Response
     {
         $graph = FolderGraph::fromParents($this->folders->parents($owner));

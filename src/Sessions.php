@@ -66,7 +66,8 @@ final class Sessions
     /** Makes room for one more anonymous session by dropping the oldest ones. */
     private function enforceAnonymousCap(): void
     {
-        $count = (int) $this->pdo->query('SELECT COUNT(*) FROM sessions WHERE user_id IS NULL')->fetchColumn();
+        $statement = $this->pdo->query('SELECT COUNT(*) FROM sessions WHERE user_id IS NULL');
+        $count = $statement === false ? 0 : (int) $statement->fetchColumn();
         $excess = $count - self::MAX_ANONYMOUS + 1;
         if ($excess > 0) {
             $this->pdo->exec('DELETE FROM sessions WHERE user_id IS NULL ORDER BY last_seen ASC LIMIT ' . $excess);

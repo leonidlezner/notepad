@@ -151,7 +151,7 @@ final class NoteRepositoryTest extends DatabaseTestCase
         $id = $this->note($alice, null, 'Old', self::OLD, 'old body');
         $before = $this->repo()->find($alice, $id)['updated_at'];
 
-        $this->repo()->save($id, 'New', 'new body');
+        $this->assertTrue($this->repo()->save($alice, $id, 'New', 'new body'));
 
         $after = $this->repo()->find($alice, $id);
         $this->assertSame('New', $after['title']);
@@ -163,12 +163,49 @@ final class NoteRepositoryTest extends DatabaseTestCase
     {
         $alice = $this->user('alice');
         $id = $this->note($alice, null);
-        $this->repo()->save($id, 'One', '');
+        $this->repo()->save($alice, $id, 'One', '');
         $first = $this->repo()->find($alice, $id)['updated_at'];
 
-        $this->repo()->save($id, 'Two', '');
+        $this->repo()->save($alice, $id, 'Two', '');
 
         $this->assertGreaterThan(0, strcmp($this->repo()->find($alice, $id)['updated_at'], $first));
+    }
+
+    public function testSaveOfAnotherUsersNoteChangesNothingAndReturnsFalse(): void
+    {
+        $alice = $this->user('alice');
+        $bob = $this->user('bob');
+        $id = $this->note($alice, null, 'Alices', self::OLD, 'alices body');
+        $before = $this->row($id);
+
+        $this->assertFalse($this->repo()->save($bob, $id, 'Hacked', 'hacked'));
+
+        $this->assertSame($before, $this->row($id));
+    }
+
+    public function testSaveOfBinnedNoteChangesNothingAndReturnsFalse(): void
+    {
+        $alice = $this->user('alice');
+        $id = $this->note($alice, null, 'Binned', self::OLD, 'binned body');
+        $this->pdo->prepare('UPDATE notes SET deleted_at = NOW(6) WHERE id = ?')->execute([$id]);
+        $before = $this->row($id);
+
+        $this->assertFalse($this->repo()->save($alice, $id, 'Changed', 'changed'));
+
+        $this->assertSame($before, $this->row($id));
+        $this->assertSame(['Binned', 'binned body'], [$before['title'], $before['body']]);
+    }
+
+    public function testSaveOfOwnLiveNoteChangesItAndReturnsTrue(): void
+    {
+        $alice = $this->user('alice');
+        $id = $this->note($alice, null, 'Old', self::OLD, 'old body');
+
+        $this->assertTrue($this->repo()->save($alice, $id, 'New', 'new body'));
+
+        $row = $this->row($id);
+        $this->assertSame(['New', 'new body'], [$row['title'], $row['body']]);
+        $this->assertGreaterThan(0, strcmp($row['updated_at'], self::OLD));
     }
 
     public function testSetFolderMovesOnlyOwnersNotesAndKeepsUpdatedAt(): void

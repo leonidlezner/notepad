@@ -32,8 +32,7 @@ final class BulkController
         }
         $target = Input::uuid($data, 'target');
 
-        [$folderMoves, $noteMoves] = Database::transaction($this->pdo, function () use ($owner, $folderIds, $noteIds, $target): array {
-            $this->users->lock($owner);
+        [$folderMoves, $noteMoves] = $this->users->locked($owner, function () use ($owner, $folderIds, $noteIds, $target): array {
             $graph = FolderGraph::fromParents($this->folders->parents($owner));
             $selection = BulkSelection::resolve($graph, $this->notes->byIds($owner, $noteIds), $folderIds, $noteIds);
             if ($target !== null && !$graph->has($target)) {
@@ -52,8 +51,7 @@ final class BulkController
     private function delete(Request $request, int $owner): Response
     {
         [$folderIds, $noteIds] = Input::items(ApiGuard::body($request));
-        $selection = Database::transaction($this->pdo, function () use ($owner, $folderIds, $noteIds): BulkSelection {
-            $this->users->lock($owner);
+        $selection = $this->users->locked($owner, function () use ($owner, $folderIds, $noteIds): BulkSelection {
             $graph = FolderGraph::fromParents($this->folders->parents($owner));
             $selection = BulkSelection::resolve($graph, $this->notes->byIds($owner, $noteIds), $folderIds, $noteIds);
             $at = Database::now($this->pdo);

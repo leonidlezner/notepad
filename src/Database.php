@@ -8,7 +8,9 @@ use PDO;
 
 final class Database
 {
-    /** @param array<string, string> $config */
+    /**
+     * @param array<string, string> $config
+     */
     public static function connect(array $config): PDO
     {
         $dsn = sprintf(
@@ -28,7 +30,11 @@ final class Database
     /** The database clock (UTC) as a DATETIME(6) string; one value stamps everything binned by one request. */
     public static function now(PDO $pdo): string
     {
-        return (string) $pdo->query('SELECT NOW(6)')->fetchColumn();
+        $statement = $pdo->query('SELECT NOW(6)');
+        if ($statement === false) {
+            throw new \RuntimeException('Could not read the database clock.');
+        }
+        return (string) $statement->fetchColumn();
     }
 
     /**
@@ -41,7 +47,8 @@ final class Database
      */
     public static function transaction(PDO $pdo, callable $callback): mixed
     {
-        if ($pdo->inTransaction()) {
+        $alreadyOpen = $pdo->inTransaction();
+        if ($alreadyOpen) {
             throw new \LogicException('A transaction is already open.');
         }
         $pdo->beginTransaction();

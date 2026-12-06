@@ -66,7 +66,9 @@ final class AuthController
             ->withHeader('Clear-Site-Data', '"storage"');
     }
 
-    /** @param string $username the name to keep in the form: valid names only, so odd input is never reflected */
+    /**
+     * @param string $username the name to keep in the form: valid names only, so odd input is never reflected
+     */
     private function loginPage(Request $request, ?string $error, string $next, int $status, string $username): Response
     {
         $sessions = $this->app->sessions();
@@ -82,14 +84,20 @@ final class AuthController
             : $response->withHeader('Set-Cookie', Sessions::cookieHeader($cookie, $this->app->isSecure($request)));
     }
 
-    /** Stores an attempt and drops attempts that are out of the window. @param array{0: string, 1: string} $key */
+    /**
+     * Stores an attempt and drops attempts that are out of the window.
+     *
+     * @param array{0: string, 1: string} $key
+     */
     private function recordAttempt(array $key): void
     {
         $this->pdo()->exec('DELETE FROM login_attempts WHERE attempted_at < NOW(6) - INTERVAL ' . self::WINDOW_MINUTES . ' MINUTE');
         $this->pdo()->prepare('INSERT INTO login_attempts (username, ip) VALUES (?, ?)')->execute($key);
     }
 
-    /** @param array{0: string, 1: string} $key */
+    /**
+     * @param array{0: string, 1: string} $key
+     */
     private function attemptCount(array $key): int
     {
         $stmt = $this->pdo()->prepare(
