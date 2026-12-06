@@ -12,7 +12,7 @@ What the browser side does today (`public/static/notes/js/`). See `project-overv
 
 ## Tree and selection
 
-- **Tree:** a click selects. Folders expand and collapse only via the chevron or a double-click on the row. Labels use `textContent`.
+- **Tree:** a click selects. Folders expand and collapse only via the chevron or a double-click on the row. Labels use `textContent`. A click on empty space in the tree clears the selection like Escape does; the open note stays open.
 - **New note, New folder:** created in the selected folder, or in the selected note's folder, or at the root when nothing is selected. A new note is created on the server at once as "Untitled" and opened.
 - **Rename:** folders only (button or F2). A note's title changes only through Save. **Delete:** notes and folders. A folder delete confirms and states the number of notes and subfolders.
 - **Multi-select:** click selects one item. Cmd/Ctrl-click toggles an item without opening a note. Shift-click selects the visible range from the anchor (Cmd/Ctrl+Shift adds it). Escape clears the selection (not while typing in the title or editor). Rename needs exactly one folder; Delete works on the whole selection with one confirmation that counts everything, folder contents included. See `GLOSSARY.md`.
