@@ -112,4 +112,4 @@ foreach ($issues as $issue) {
         $issue['rule'] ?? ''
     );
 }
-echo count($issues), ' issue(s)', count($issues) < ($total ?? 0) ? " of $total (output capped)" : '', PHP_EOL;
+echo count($issues), ' issue(s)', count($issues) < $total ? " of $total (output capped)" : '', PHP_EOL;
