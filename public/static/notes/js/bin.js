@@ -77,7 +77,7 @@ export function renderBin() {
     button.setAttribute('aria-label', `Restore ${item.label}`);
     button.addEventListener('click', (event) => {
       event.stopPropagation();
-      restore(item.type, item.id);
+      void restore(item.type, item.id);
     });
     row.appendChild(button);
     row.addEventListener('click', () => onRowClick(item));
@@ -151,7 +151,7 @@ export function initBin() {
     renderBin();
   });
   el.restoreOpen.addEventListener('click', () => {
-    if (state.current && state.current.binned) restore('note', state.current.id);
+    if (state.current && state.current.binned) void restore('note', state.current.id);
   });
   el.emptyBin.addEventListener('click', emptyBin);
   el.binDivider.addEventListener('mousedown', (event) => {

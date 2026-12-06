@@ -5,16 +5,23 @@ import { activeDownload } from './type-host.js';
 const HAS_EXTENSION = /[^.]\.[A-Za-z0-9]{1,5}$/;
 const RESERVED_NAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 
+function trimDots(text, leading = true) {
+  let start = 0;
+  let end = text.length;
+  while (leading && start < end && text[start] === '.') start += 1;
+  while (end > start && text[end - 1] === '.') end -= 1;
+  return text.slice(start, end);
+}
+
 export function fileNameFor(title, extension = 'md') {
   let name = title
     // Control characters are removed on purpose.
     // eslint-disable-next-line no-control-regex
     .replace(/[/\\:*?"<>|\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
     .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/^\.+|\.+$/g, '')
     .trim();
-  name = name.slice(0, 100).trim().replace(/\.+$/, '');
+  name = trimDots(name).trim();
+  name = trimDots(name.slice(0, 100).trim(), false);
   if (!name) name = 'Untitled';
   if (RESERVED_NAMES.test(name.split('.')[0])) name = `_${name}`;
   const own = name.toLowerCase().endsWith(`.${extension.toLowerCase()}`);

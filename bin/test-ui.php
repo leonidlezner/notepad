@@ -46,7 +46,7 @@ $started = microtime(true);
 $runs = [];
 foreach ($assigned as $i => $names) {
     $database = 'notebook_test_' . ($i + 1);
-    $server->exec("CREATE DATABASE IF NOT EXISTS `$database` CHARACTER SET utf8mb4");
+    $server->exec("CREATE DATABASE IF NOT EXISTS `$database` CHARACTER SET utf8mb4"); // NOSONAR: the name is built from a loop index
     $log = tempnam(sys_get_temp_dir(), 'ui-worker-');
     $env = getenv();
     $env['DB_TEST_NAME'] = $database;

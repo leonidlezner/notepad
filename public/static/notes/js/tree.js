@@ -91,7 +91,7 @@ function makeRow(type, id, text, depth, dirty, open, docType) {
       // Selecting re-renders the tree, so the browser may not fire dblclick on the new row; use the click count instead.
       toggleFolder(id);
     } else {
-      onRowClick(type, id);
+      void onRowClick(type, id);
     }
   });
   row.addEventListener('dragstart', (event) => onDragStart(event, type, id));

@@ -58,7 +58,7 @@ el.tree.addEventListener('click', (event) => {
 document.addEventListener('keydown', (event) => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
     event.preventDefault();
-    save();
+    void save();
   } else if (event.key === 'Escape' && isOverlayOpen()) {
     closeOverlay();
   } else if (event.key === 'Escape') {
@@ -66,7 +66,7 @@ document.addEventListener('keydown', (event) => {
     if (!inField) deselectAll();
   } else if (event.key === 'F2') {
     event.preventDefault();
-    renameSelected();
+    void renameSelected();
   }
 });
 
@@ -116,4 +116,4 @@ initSidebar();
 initBin();
 initDividers();
 refreshControls();
-loadTree();
+void loadTree();

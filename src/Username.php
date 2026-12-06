@@ -20,7 +20,7 @@ final class Username
         if (!mb_check_encoding($raw, 'UTF-8')) {
             return null;
         }
-        $name = preg_replace('/^\s+|\s+$/u', '', $raw);
+        $name = preg_replace('/(?:^\s+)|(?:\s+$)/u', '', $raw);
         if ($name === null || $name === '' || mb_strlen($name) > self::MAX_LENGTH) {
             return null;
         }

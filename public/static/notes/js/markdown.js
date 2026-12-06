@@ -3,6 +3,12 @@
 
 const lineCount = (text) => (text.match(/\n/g) || []).length;
 
+function stripTrailingNewlines(text) {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === '\n') end -= 1;
+  return text.slice(0, end);
+}
+
 // Larger blocks stay plain: highlighting runs on every keystroke.
 const MAX_HIGHLIGHT_LINES = 2000;
 const MAX_HIGHLIGHT_CHARS = 100000;
@@ -30,7 +36,7 @@ export function renderMarkdown(source) {
     const start = line;
     line += lineCount(token.raw);
     if (token.type === 'space') continue;
-    const end = start + lineCount(token.raw.replace(/\n+$/, '')) + 1;
+    const end = start + lineCount(stripTrailingNewlines(token.raw)) + 1;
     const attributes = ` data-line-start="${start}" data-line-end="${end}"`;
     const block = token.type === 'code' ? highlightedBlock(token, attributes) : null;
     html += block ?? marked.parser([token]).replace(/^<([a-zA-Z][a-zA-Z0-9]*)/, `<$1${attributes}`);
