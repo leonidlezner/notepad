@@ -1,7 +1,10 @@
 import { el, state } from './state.js';
 import { draftIds } from './drafts.js';
 import { isSelected, selectOnly, pruneSelection, toggleSelection, selectRange } from './selection.js';
-import { isDirty, refreshControls, confirmDiscardChanges, openNote } from './editor.js';
+import { isDirty, confirmDiscardChanges } from './session.js';
+import { refreshControls } from './controls.js';
+import { openNote } from './documents.js';
+import { on } from './events.js';
 import { saveView } from './view-state.js';
 import { makeIcon } from './icons.js';
 import { typeInfo, knownType } from './types/index.js';
@@ -125,3 +128,5 @@ async function onRowClick(type, id) {
   rerender();
   if (type === 'note') await openNote(id);
 }
+
+on('tree:render', renderTree);

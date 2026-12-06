@@ -12,7 +12,7 @@
 - **Anonymous session**: a session without a user, created for the login form's CSRF token. It expires after 60 minutes.
 - **Per-user lock**: `SELECT ... FOR UPDATE` on the user's row, taken inside a transaction by operations that read the folder tree and then write (create folder, move, delete).
 - **Level-by-level deletion**: deleting folders from the deepest level up, because MySQL stops foreign key cascades after 15 levels.
-- **Hooks**: `hooks.renderTree()` and `hooks.loadTree()` in the frontend's `state.js`, set by `main.js`, so low-level modules can trigger work in higher ones without circular imports.
+- **Events (frontend)**: `emit('tree:render')`, `emitAsync('tree:reload')` and the other events of `events.js`, so low-level modules can make higher ones do work without circular imports. They replaced the old `hooks` object.
 - **Scroll sync**: the editor and the preview scrolling together. The reference is the editor's first visible source line, mapped to a preview block through the `data-line-start` / `data-line-end` attributes of the rendered blocks.
 - **Sidebar**: the tree panel. Collapsible with the toolbar toggle; in the compact layout it is an overlay.
 - **Compact layout**: the layout below 768px window width: sidebar collapsed (overlay), Editor/Preview only (no split), larger tap targets. See `docs/adr/0008-compact-layout.md`.

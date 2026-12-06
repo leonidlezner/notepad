@@ -1,6 +1,4 @@
-// Shared state, DOM references and cross-module hooks.
-// `hooks` breaks import cycles: low-level modules (editor, dragdrop) call hooks.renderTree()
-// and hooks.loadTree(), which main.js fills in with the real functions at startup.
+// Shared state and DOM references. Modules call each other "upwards" through events.js.
 export const userId = document.body.dataset.userId;
 export const csrfToken = document.querySelector('#logout-form [name=csrf_token]').value;
 export const draftPrefix = `notebook:${userId}:draft:`;
@@ -41,11 +39,4 @@ export const flags = {
   lastDirty: false,
   loggingOut: false,
   viewRestored: false,
-};
-
-export const hooks = {
-  renderTree() {},
-  refreshControls() {},
-  renderBin() {},
-  loadTree() {},
 };

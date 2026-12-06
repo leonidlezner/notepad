@@ -1,8 +1,9 @@
-import { el, state, hooks } from './state.js';
+import { el, state } from './state.js';
 import { api, setStatus } from './api.js';
 import { ancestorsOf, descendantFolderIds } from './graph.js';
 import { isSelected, selectOnly, updateSelectionClasses, topLevelItems } from './selection.js';
-import { refreshControls } from './editor.js';
+import { refreshControls } from './controls.js';
+import { emit, emitAsync } from './events.js';
 
 export function onDragStart(event, type, id) {
   if (!isSelected(type, id)) {
@@ -61,7 +62,7 @@ export async function onDrop(event, folderId) {
   const result = await api('POST', '/api/move/', { items: items.map(({ type, id }) => ({ type, id })), target: folderId });
   if (!result.ok) {
     setStatus('Could not move the selected items', true);
-    await hooks.loadTree();
+    await emitAsync('tree:reload');
     return;
   }
   items.forEach((item) => {
@@ -75,7 +76,7 @@ export async function onDrop(event, folderId) {
   });
   if (folderId) [folderId, ...ancestorsOf(folderId)].forEach((id) => state.expanded.add(id));
   refreshControls();
-  hooks.renderTree();
+  emit('tree:render');
 }
 
 el.tree.addEventListener('dragover', (event) => {
