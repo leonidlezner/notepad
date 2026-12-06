@@ -15,6 +15,9 @@ final class Sessions
     /** A logged-in session ends this long after login even if it is in constant use. */
     public const ABSOLUTE_DAYS = 30;
     private const IDLE_DAYS = 14;
+    /** Sessions created with "Keep me logged in". */
+    public const REMEMBER_IDLE_DAYS = 30;
+    public const REMEMBER_ABSOLUTE_DAYS = 90;
     /** Anonymous sessions only carry the login form's CSRF token, so they expire much sooner. */
     public const ANONYMOUS_IDLE_MINUTES = 60;
     /** Upper bound for anonymous rows, so unauthenticated requests can't grow the table without limit. */
@@ -43,7 +46,7 @@ final class Sessions
     }
 
     /** @return array{0: string, 1: array<string, mixed>} cookie value and session row */
-    public function create(?int $userId): array
+    public function create(?int $userId, bool $remember = false): array
     {
         $this->pdo->exec('DELETE FROM sessions WHERE NOT (' . self::liveCondition() . ')');
         if ($userId === null) {
@@ -51,15 +54,17 @@ final class Sessions
         }
         $cookie = bin2hex(random_bytes(32));
         $csrf = bin2hex(random_bytes(32));
-        $this->pdo->prepare('INSERT INTO sessions (id, user_id, csrf_token) VALUES (?, ?, ?)')
-            ->execute([hash('sha256', $cookie), $userId, $csrf]);
+        $this->pdo->prepare('INSERT INTO sessions (id, user_id, csrf_token, remember) VALUES (?, ?, ?, ?)')
+            ->execute([hash('sha256', $cookie), $userId, $csrf, $remember && $userId !== null ? 1 : 0]);
         return [$cookie, $this->find($cookie) ?? []];
     }
 
     private static function liveCondition(): string
     {
-        return '((user_id IS NOT NULL AND last_seen > NOW(6) - INTERVAL ' . self::IDLE_DAYS . ' DAY'
+        return '((user_id IS NOT NULL AND remember = 0 AND last_seen > NOW(6) - INTERVAL ' . self::IDLE_DAYS . ' DAY'
             . ' AND created_at > NOW(6) - INTERVAL ' . self::ABSOLUTE_DAYS . ' DAY)'
+            . ' OR (user_id IS NOT NULL AND remember = 1 AND last_seen > NOW(6) - INTERVAL ' . self::REMEMBER_IDLE_DAYS . ' DAY'
+            . ' AND created_at > NOW(6) - INTERVAL ' . self::REMEMBER_ABSOLUTE_DAYS . ' DAY)'
             . ' OR (user_id IS NULL AND last_seen > NOW(6) - INTERVAL ' . self::ANONYMOUS_IDLE_MINUTES . ' MINUTE))';
     }
 
@@ -81,11 +86,13 @@ final class Sessions
         }
     }
 
-    public static function cookieHeader(string $value, bool $secure, bool $clear = false): string
+    public static function cookieHeader(string $value, bool $secure, bool $clear = false, bool $remember = false): string
     {
         $header = ($secure ? self::HOST_COOKIE : self::COOKIE) . '=' . $value . '; Path=/; HttpOnly; SameSite=Lax';
         if ($clear) {
             $header .= '; Max-Age=0';
+        } elseif ($remember) {
+            $header .= '; Max-Age=' . self::REMEMBER_ABSOLUTE_DAYS * 86400;
         }
         return $secure ? $header . '; Secure' : $header;
     }

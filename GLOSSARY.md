@@ -9,6 +9,7 @@
 - **View state**: the open note and the selection with its anchor, kept in `sessionStorage` so a reload restores them. Per tab. The expanded folders are stored separately in `localStorage` and are shared between tabs.
 - **Conflict**: a note save (`PUT`) whose `updated_at` differs from the server's. The API answers 409 with the server's note; `force: true` overwrites.
 - **Owner / ownership**: every folder and note belongs to one user. Queries are scoped to the owner, and another user's item looks like a missing one (404).
+- **Remembered session**: a logged-in session created with the "Keep me logged in" checkbox. Persistent cookie, 30 days idle, 90 days absolute.
 - **Anonymous session**: a session without a user, created for the login form's CSRF token. It expires after 60 minutes.
 - **Per-user lock**: `SELECT ... FOR UPDATE` on the user's row, taken inside a transaction by operations that read the folder tree and then write (create folder, move, delete).
 - **Level-by-level deletion**: deleting folders from the deepest level up, because MySQL stops foreign key cascades after 15 levels.

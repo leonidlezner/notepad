@@ -3,7 +3,7 @@
 All API endpoints live under `/api/` and return JSON, also for errors. Ids are lowercase UUID v4 strings. Timestamps are ISO 8601 with microseconds and `+00:00`, for example `2026-12-02T21:44:16.123456+00:00`.
 
 ## Authentication and CSRF
-- Log in through the form at `/accounts/login/` (POST `username`, `password`, `csrf_token`, optional `next`). A session cookie is set: `session` over HTTP, `__Host-session` over HTTPS.
+- Log in through the form at `/accounts/login/` (POST `username`, `password`, `csrf_token`, optional `next`, optional `remember=1`). A session cookie is set: `session` over HTTP, `__Host-session` over HTTPS.
 - Every API request needs that cookie, else the answer is `401 {"error": "authentication required"}`. This is checked first.
 - Unsafe methods (POST, PUT, PATCH, DELETE) must send the session's CSRF token in the `X-CSRF-Token` header (the page has it in the hidden `csrf_token` field), else `403 {"error": "CSRF verification failed"}`.
 - Then the method is checked: a method the route doesn't know gives `405 {"error": "method not allowed"}` with an `Allow` header.
@@ -103,7 +103,7 @@ Body `{"libraryItems": [...]}` replaces the library and answers `200` with the s
 - Validation runs before the conflict check and before 404s.
 
 ## Login page
-`GET /accounts/login/` shows the form; `POST` logs in and redirects to `next` (a same-site path) or `/`. `POST /accounts/logout/` (with the CSRF token) ends the session and redirects to the login page. A wrong password shows the form again (status 200); more than 5 attempts per username and IP, or 20 per IP, within 15 minutes give 429. See `adr/0003-security-model.md`.
+`GET /accounts/login/` shows the form (with a "Keep me logged in" checkbox); `POST` logs in and redirects to `next` (a same-site path) or `/`. `POST /accounts/logout/` (with the CSRF token) ends the session and redirects to the login page. A wrong password shows the form again (status 200); more than 5 attempts per username and IP, or 20 per IP, within 15 minutes give 429. With `remember=1` the cookie gets `Max-Age=7776000` (90 days); the session lasts 30 days idle, 90 days at most. See `adr/0003-security-model.md`.
 
 ## App page
 `GET /` and `GET /notes/<id>/` serve the same app page (HTML). The note id in the path is only read by the browser, which opens that note through `GET /api/notes/<id>/`; the page itself never checks the note, so a missing note and another user's note look the same. Anonymous requests are redirected to `/accounts/login/?next=<path>`. Other methods on `/notes/<id>/` follow the API check order: 401, 403 (CSRF), then 405 with `Allow: GET`. A path that is not a UUID is a plain-text 404.
