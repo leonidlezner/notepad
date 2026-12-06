@@ -155,15 +155,19 @@ final class NoteRepository
     }
 
     /**
-     * Takes the notes that were binned together with these folders out of the bin.
+     * Takes the notes that were binned together with these folders out of the bin; returns how many.
      *
      * @param list<string> $folderIds
      */
-    public function restoreInFolders(int $owner, array $folderIds, string $deletedAt): void
+    public function restoreInFolders(int $owner, array $folderIds, string $deletedAt): int
     {
-        $this->inChunks($folderIds, fn (string $marks, array $chunk) => $this->pdo
-            ->prepare("UPDATE notes SET deleted_at = NULL WHERE owner_id = ? AND deleted_at = ? AND folder_id IN ($marks)")
-            ->execute([$owner, $deletedAt, ...$chunk]));
+        $restored = 0;
+        $this->inChunks($folderIds, function (string $marks, array $chunk) use ($owner, $deletedAt, &$restored): void {
+            $stmt = $this->pdo->prepare("UPDATE notes SET deleted_at = NULL WHERE owner_id = ? AND deleted_at = ? AND folder_id IN ($marks)");
+            $stmt->execute([$owner, $deletedAt, ...$chunk]);
+            $restored += $stmt->rowCount();
+        });
+        return $restored;
     }
 
     /**
