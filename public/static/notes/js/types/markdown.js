@@ -17,6 +17,7 @@ export function createMarkdownType() {
   let preview = null;
   let sync = null;
   let views = null;
+  let readOnly = false;
 
   function renderPreview() {
     preview.innerHTML = DOMPurify.sanitize(renderMarkdown(cm.getValue()), { FORBID_TAGS: ['style'] });
@@ -83,12 +84,17 @@ export function createMarkdownType() {
       cm.setValue(text);
     },
     getValue: () => cm.getValue(),
-    setReadOnly: (value) => cm.setReadOnly(value),
+    setReadOnly(value) {
+      readOnly = value;
+      cm.setReadOnly(value);
+    },
     focus: () => cm.focus(),
     // Called once the document is visible: the preview and the scroll positions need the final layout.
     resize() {
       renderPreview();
       sync.reset();
+      // An empty note in Preview only would show a blank page nobody can type in.
+      if (!readOnly && cm.getValue() === '' && views.viewMode() === 'preview') views.setMode(isCompact() ? 'editor' : 'split');
     },
     download: () => ({ extension: 'md', mime: 'text/markdown;charset=utf-8', content: cm.getValue() }),
   };

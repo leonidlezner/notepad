@@ -208,6 +208,25 @@ final class MobilePreviewModeUiTest extends UiTestCase
         );
     }
 
+    public function testCompactNewNoteInPreviewSwitchesToEditor(): void
+    {
+        $this->startAt(600, [$this->compactKey() => 'preview', $this->wideKey() => 'split']);
+        $this->assertSame('true', $this->pressed('#btn-view-preview'), 'precondition: compact preview');
+        if (!$this->visible('#sidebar')) {
+            $this->page->click('#btn-sidebar');
+            $this->page->waitForFunction('document.getElementById("sidebar").getClientRects().length > 0');
+        }
+        $this->page->click('#btn-new-note');
+        $this->page->waitForFunction('document.getElementById("title").value === "Untitled"');
+        $this->page->settle();
+
+        $this->assertSame('editor', $this->storedValue($this->compactKey()), 'compact new note stores editor');
+        $this->assertSame('true', $this->pressed('#btn-view-editor'), 'editor active in compact');
+        $this->assertTrue($this->visible('#editor-host'), 'editor visible in compact');
+        $this->assertFalse($this->visible('#preview'), 'preview hidden in compact');
+        $this->assertSame('split', $this->storedValue($this->wideKey()), 'wide key untouched');
+    }
+
     public function testCompactPreviewButtonTapTargetAtLeast40Pixels(): void
     {
         $this->startAt(600);
