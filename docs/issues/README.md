@@ -2,10 +2,8 @@
 
 Change and bug briefs written by the `issue-manager` agent: summary, current and desired behavior, scope, edge cases and acceptance criteria. New briefs are written here. When the change is done and merged, the brief moves to `done/`.
 
-Open:
-- `deselect-by-clicking-empty-tree-space.md`: a click on empty tree space clears the selection.
-
 Done (all in `done/`):
+- `deselect-by-clicking-empty-tree-space.md`: a click on empty tree space clears the selection.
 - `empty-note-leaves-preview-mode.md`: opening an empty note in Preview only switches to Split (or the editor in the compact layout).
 - `folder-toggle-chevron-only.md`: folders expand only via the chevron or a double-click.
 - `folder-dblclick-not-toggling.md`: double-click fix for Firefox (click count instead of `dblclick`).

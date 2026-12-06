@@ -63,6 +63,7 @@ final class PaneDividerUiTest extends UiTestCase
     /** Editor share of the panes area, the divider excluded. */
     private function ratio(): float
     {
+        $this->page->waitForFunction('document.getElementById("editor-host").getBoundingClientRect().width > 0 && document.getElementById("preview").getBoundingClientRect().width > 0');
         [$editor, $preview] = $this->widths();
         return $editor / ($editor + $preview);
     }

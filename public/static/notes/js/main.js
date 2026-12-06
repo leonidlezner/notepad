@@ -44,6 +44,17 @@ el.newFolder.addEventListener('click', createFolder);
 el.rename.addEventListener('click', renameSelected);
 el.del.addEventListener('click', deleteSelected);
 
+function deselectAll() {
+  if (!state.selection.size) return;
+  clearSelection();
+  refreshControls();
+  renderTree();
+}
+
+el.tree.addEventListener('click', (event) => {
+  if (!event.target.closest('.row')) deselectAll();
+});
+
 document.addEventListener('keydown', (event) => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
     event.preventDefault();
@@ -52,11 +63,7 @@ document.addEventListener('keydown', (event) => {
     closeOverlay();
   } else if (event.key === 'Escape') {
     const inField = event.target.closest && event.target.closest('#title, .type-content');
-    if (!inField && state.selection.size) {
-      clearSelection();
-      refreshControls();
-      renderTree();
-    }
+    if (!inField) deselectAll();
   } else if (event.key === 'F2') {
     event.preventDefault();
     renameSelected();
