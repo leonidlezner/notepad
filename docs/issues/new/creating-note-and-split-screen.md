@@ -1,1 +1,0 @@
-A note is opened, in preview only mode. A new note is created. The view doesn't change from preview mode. The user sees an empty page and cannot edit. Expected behaviour is: New note or openning an empty note switches to split view.

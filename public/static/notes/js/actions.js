@@ -25,8 +25,10 @@ export async function createDocument(type) {
   if (folderId) [folderId, ...ancestorsOf(folderId)].forEach((id) => state.expanded.add(id));
   selectOnly('note', note.id);
   await openNote(note.id);
-  el.title.focus();
-  el.title.select();
+  if (!el.editor.contains(document.activeElement)) {
+    el.title.focus();
+    el.title.select();
+  }
 }
 
 export async function createFolder() {

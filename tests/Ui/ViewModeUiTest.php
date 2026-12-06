@@ -85,6 +85,38 @@ final class ViewModeUiTest extends UiTestCase
         $this->openApp();
     }
 
+    /** Opens a note whose body is empty (no preview children, only the empty CodeMirror line). */
+    private function openEmptyNote(string $title): void
+    {
+        $this->row($title)->click();
+        $this->page->waitForFunction('document.getElementById("title").value === ' . json_encode($title));
+        $this->page->waitForFunction('!!document.querySelector("#editor-host .cm-line")');
+    }
+
+    /** True when the CodeMirror content area has the keyboard focus. */
+    private function editorFocused(): bool
+    {
+        return (bool) $this->page->evaluate('() => !!document.activeElement && document.activeElement.classList.contains("cm-content")');
+    }
+
+    /** Preview only with the note "N" open and the empty-note fixtures in the tree. */
+    private function previewOnlyWithNote(): void
+    {
+        $this->openNotes();
+        $this->openNote('N');
+        $this->page->click('#btn-view-preview');
+        $this->assertView('preview', 'precondition');
+    }
+
+    /** Asserts that focus and typing land in the editor after an empty note was opened in Split. */
+    private function assertEditorReadyForTyping(string $context): void
+    {
+        $this->assertTrue($this->editorFocused(), "$context: the CodeMirror content must be focused");
+        $this->page->keyboard()->type('hello');
+        $this->page->waitForFunction('document.querySelector("#editor-host .cm-content").textContent.includes("hello")');
+        $this->assertStringContainsString('hello', $this->bodyText(), "$context: typing lands in the editor");
+    }
+
     public function testFreshBrowserDefaultsToSplit(): void
     {
         $this->openNotes();
@@ -244,5 +276,116 @@ final class ViewModeUiTest extends UiTestCase
             'preview must keep its content while hidden',
         );
         $this->assertSame([], $this->page->pageErrors());
+    }
+
+    public function testPreviewOnlyNewNoteSwitchesToSplitWithFocusedEditor(): void
+    {
+        $this->previewOnlyWithNote();
+        $this->page->click('#btn-new-note');
+        $this->page->waitForFunction('document.getElementById("title").value === "Untitled"');
+        $this->page->settle();
+
+        $this->assertView('split', 'preview only + new note');
+        $this->assertSame('split', $this->storedMode(), 'the switch is stored as the new view mode');
+        $this->assertEditorReadyForTyping('preview only + new note');
+    }
+
+    public function testPreviewOnlyOpeningEmptyExistingNoteSwitchesToSplitWithFocusedEditor(): void
+    {
+        Note::create(owner: $this->user, title: 'Empty', body: '');
+        $this->openNotes();
+        $this->openNote('N');
+        $this->page->click('#btn-view-preview');
+        $this->openEmptyNote('Empty');
+        $this->page->settle();
+
+        $this->assertView('split', 'preview only + open empty note');
+        $this->assertSame('split', $this->storedMode());
+        $this->assertEditorReadyForTyping('preview only + open empty note');
+    }
+
+    public function testPreviewOnlyOpeningNonEmptyNoteStaysPreviewOnly(): void
+    {
+        $this->previewOnlyWithNote();
+        Note::create(owner: $this->user, title: 'Other', body: 'Words');
+        $this->reloadApp();
+        $this->openNote('Other');
+        $this->page->settle();
+
+        $this->assertView('preview', 'preview only + open non-empty note');
+        $this->assertSame('preview', $this->storedMode());
+    }
+
+    public function testEditorOnlyNewNoteStaysEditorOnlyAndFocusesTitle(): void
+    {
+        $this->openNotes();
+        $this->openNote('N');
+        $this->page->click('#btn-view-editor');
+        $this->page->click('#btn-new-note');
+        $this->page->waitForFunction('document.getElementById("title").value === "Untitled"');
+        $this->page->settle();
+
+        $this->assertView('editor', 'editor only + new note');
+        $this->assertSame('editor', $this->storedMode());
+        $this->assertSame(
+            'title',
+            $this->page->evaluate('() => document.activeElement && document.activeElement.id'),
+            'the title keeps focus as today',
+        );
+    }
+
+    public function testSplitNewNoteStaysSplit(): void
+    {
+        $this->openNotes();
+        $this->openNote('N');
+        $this->page->click('#btn-new-note');
+        $this->page->waitForFunction('document.getElementById("title").value === "Untitled"');
+        $this->page->settle();
+
+        $this->assertView('split', 'split + new note');
+        $this->assertSame(null, $this->storedMode(), 'nothing is switched or stored');
+    }
+
+    public function testPreviewOnlyNewNoteSwitchSurvivesReloadAndStaysSplit(): void
+    {
+        $this->previewOnlyWithNote();
+        $this->page->click('#btn-new-note');
+        $this->page->waitForFunction('document.getElementById("title").value === "Untitled"');
+        $this->page->settle();
+        $this->assertSame('split', $this->storedMode());
+
+        $this->reloadApp();
+        $this->openEmptyNote('Untitled');
+        $this->page->settle();
+
+        $this->assertSame('split', $this->storedMode(), 'stored mode is split after reload');
+        $this->assertView('split', 'reopened empty note after reload');
+    }
+
+    public function testBinnedEmptyNoteFromPreviewOnlyDoesNotSwitch(): void
+    {
+        Note::create(owner: $this->user, title: 'Gone', body: '', deletedAt: '2026-02-01 10:00:00.000000');
+        $this->openNotes();
+        $this->openNote('N');
+        $this->page->click('#btn-view-preview');
+        $this->page->locator('#bin-list .bin-row')->filter(['hasText' => 'Gone'])->locator('.label')->click();
+        $this->page->waitForFunction('document.getElementById("title").value === "Gone"');
+        $this->page->settle();
+
+        $this->assertView('preview', 'binned empty note (read-only)');
+        $this->assertSame('preview', $this->storedMode());
+    }
+
+    public function testWhitespaceOnlyNoteIsNotEmptyAndStaysPreviewOnly(): void
+    {
+        Note::create(owner: $this->user, title: 'Hush', body: "  \n");
+        $this->openNotes();
+        $this->openNote('N');
+        $this->page->click('#btn-view-preview');
+        $this->openEmptyNote('Hush');
+        $this->page->settle();
+
+        $this->assertView('preview', 'whitespace-only body');
+        $this->assertSame('preview', $this->storedMode());
     }
 }
