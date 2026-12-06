@@ -49,9 +49,10 @@ final class AuthController
         }
         $this->pdo()->prepare('DELETE FROM login_attempts WHERE username = ? AND ip = ?')->execute($key);
         $sessions->destroy($request->sessionCookie($this->app->trustProxy()));
-        [$cookie] = $sessions->create((int) $user['id']);
+        $remember = ($form['remember'] ?? '') === '1';
+        [$cookie] = $sessions->create((int) $user['id'], $remember);
         return (new Response(302, '', ['Location' => $next !== '' ? $next : '/']))
-            ->withHeader('Set-Cookie', Sessions::cookieHeader($cookie, $this->app->isSecure($request)));
+            ->withHeader('Set-Cookie', Sessions::cookieHeader($cookie, $this->app->isSecure($request), false, $remember));
     }
 
     public function logout(Request $request): Response

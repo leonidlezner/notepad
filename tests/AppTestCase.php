@@ -49,14 +49,18 @@ abstract class AppTestCase extends DatabaseTestCase
      * Real login: GET the login page for a fresh session, then POST the form.
      * Returns the session cookie value after login (regenerated on success).
      */
-    protected function login(App $app, string $username, string $password): string
+    protected function login(App $app, string $username, string $password, bool $remember = false): string
     {
         [, $cookie, $csrf] = $this->loginPage($app, null);
-        $response = $app->handle($this->postForm('/accounts/login/', [
+        $fields = [
             'username' => $username,
             'password' => $password,
             'csrf_token' => $csrf,
-        ], $cookie));
+        ];
+        if ($remember) {
+            $fields['remember'] = '1';
+        }
+        $response = $app->handle($this->postForm('/accounts/login/', $fields, $cookie));
         $this->assertSame(302, $response->status(), 'login helper expected a redirect');
         $newCookie = $this->cookieFrom($response);
         return $newCookie ?? $cookie;

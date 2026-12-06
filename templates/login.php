@@ -25,6 +25,10 @@
         <label for="id_password">Password</label>
         <input id="id_password" name="password" type="password" autocomplete="current-password"<?= $username !== '' ? ' autofocus' : '' ?> required>
       </div>
+      <div class="field field-check">
+        <input id="id_remember" name="remember" type="checkbox" value="1">
+        <label for="id_remember">Keep me logged in</label>
+      </div>
       <button type="submit">Log in</button>
     </form>
   </main>
