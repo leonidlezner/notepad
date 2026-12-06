@@ -39,7 +39,7 @@ The app is developed and tested locally only. Nothing here has been run in produ
 - Change the dev credentials (`notebook/notebook`, `root/root`) and don't publish the port.
 - Use two MySQL users: one for migrations (DDL) and one for the running app with only `SELECT`, `INSERT`, `UPDATE`, `DELETE`.
 - Run `php bin/migrate.php` on every deployment before switching traffic.
-- Back up regularly. Notes are the only valuable data; `sessions` and `login_attempts` can be dropped.
+- Back up regularly with `php bin/backup.php [file]` (default `backups/notebook-<UTC time>.sql`, mode 0600, pure PHP, no `mysqldump` needed, consistent snapshot). The file holds password hashes and all notes: store it off the server and protect it. Restore into an empty database with `mysql <db> < file.sql` (it drops and recreates the tables). Notes are the only valuable data; `sessions` and `login_attempts` are in the dump too but can be dropped.
 - InnoDB, `utf8mb4`. The app sets the connection time zone to UTC.
 
 ## Application
