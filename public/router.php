@@ -9,7 +9,7 @@ if ($file !== false && is_file($file)) {
     $static = realpath(__DIR__ . '/static');
     if ($static !== false && str_starts_with($file, $static . DIRECTORY_SEPARATOR)) {
         // ES module imports can't carry a version, so the browser must revalidate static files: no-cache plus an ETag.
-        $types = ['js' => 'text/javascript', 'css' => 'text/css', 'svg' => 'image/svg+xml', 'png' => 'image/png', 'ico' => 'image/x-icon', 'map' => 'application/json', 'woff2' => 'font/woff2'];
+        $types = ['js' => 'text/javascript', 'css' => 'text/css', 'html' => 'text/html', 'svg' => 'image/svg+xml', 'png' => 'image/png', 'ico' => 'image/x-icon', 'map' => 'application/json', 'woff2' => 'font/woff2'];
         $type = $types[strtolower(pathinfo($file, PATHINFO_EXTENSION))] ?? 'application/octet-stream';
         $etag = '"' . md5($file . filemtime($file) . filesize($file)) . '"';
         header('Cache-Control: no-cache');
@@ -19,7 +19,7 @@ if ($file !== false && is_file($file)) {
             http_response_code(304);
             return true;
         }
-        header('Content-Type: ' . $type . ($type === 'text/javascript' || $type === 'text/css' ? '; charset=utf-8' : ''));
+        header('Content-Type: ' . $type . (in_array($type, ['text/javascript', 'text/css', 'text/html'], true) ? '; charset=utf-8' : ''));
         header('Content-Length: ' . filesize($file));
         readfile($file);
         return true;

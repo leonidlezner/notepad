@@ -241,6 +241,23 @@ final class ErrorLeakServerTest extends DatabaseTestCase
         $this->assertSame(['error' => 'request too large'], json_decode($response['body'], true));
     }
 
+    public function testOversizedLibraryBodyIsRejectedWith413(): void
+    {
+        $this->startServer(withIni: true);
+        $session = $this->loginOverHttp();
+        $body = '{"libraryItems":[{"id":"big","elements":[],"pad":"' . str_repeat('a', self::OVERSIZED_BYTES) . '"}]}';
+
+        $response = $this->send('PUT', '/api/library/', [
+            'Content-Type' => 'application/json',
+            'Cookie' => "session={$session['cookie']}",
+            'X-CSRF-Token' => $session['csrf'],
+        ], $body);
+
+        $this->assertSame(413, $response['status'], substr($response['body'], 0, 300));
+        $this->assertSame(['error' => 'request too large'], json_decode($response['body'], true));
+        $this->assertSecurityHeaders($response);
+    }
+
     public function testOversizedBodyIsRejectedWith413JsonAndSecurityHeaders(): void
     {
         $this->startServer(withIni: true);
