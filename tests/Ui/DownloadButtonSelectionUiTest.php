@@ -47,7 +47,7 @@ final class DownloadButtonSelectionUiTest extends SelectionUiTestCase
         Folder::create(owner: $this->user, name: 'Projects');
         $this->openNote('Alpha');
         $this->row('Projects')->locator('.label')->click();
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
         $this->assertFalse($this->downloadEnabled(), 'Download must be disabled with a folder selected');
         $this->assertSame('Alpha', $this->page->inputValue('#title'));
     }
@@ -58,7 +58,7 @@ final class DownloadButtonSelectionUiTest extends SelectionUiTestCase
         $this->openNote('Alpha');
         $this->row('Projects')->locator('.label')->click();
         $this->row('Alpha')->click();
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
         $this->assertTrue($this->downloadEnabled());
     }
 
@@ -67,7 +67,7 @@ final class DownloadButtonSelectionUiTest extends SelectionUiTestCase
         Note::create(owner: $this->user, title: 'Beta', body: 'b');
         $this->openNote('Alpha');
         $this->ctrlClick('Beta');
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
         $this->assertSame(['Alpha', 'Beta'], $this->sortedSelectedNames());
         $this->assertFalse($this->downloadEnabled(), 'Download must be disabled with two notes selected');
     }
@@ -77,7 +77,7 @@ final class DownloadButtonSelectionUiTest extends SelectionUiTestCase
         Folder::create(owner: $this->user, name: 'Projects');
         $this->openNote('Alpha');
         $this->ctrlClick('Projects');
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
         $this->assertFalse($this->downloadEnabled(), 'Download must be disabled in a mixed selection');
     }
 
@@ -85,7 +85,7 @@ final class DownloadButtonSelectionUiTest extends SelectionUiTestCase
     {
         $this->openNote('Alpha');
         $this->page->keyboard()->press('Escape');
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
         $this->assertSame([], $this->selectedNames());
         $this->assertFalse($this->downloadEnabled(), 'Download must be disabled with an empty selection');
     }
@@ -94,7 +94,7 @@ final class DownloadButtonSelectionUiTest extends SelectionUiTestCase
     {
         $this->openNote('Alpha');
         $this->ctrlClick('Alpha');
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
         $this->assertSame([], $this->selectedNames());
         $this->assertFalse($this->downloadEnabled(), 'Download must be disabled after deselecting the open note');
     }
@@ -104,7 +104,7 @@ final class DownloadButtonSelectionUiTest extends SelectionUiTestCase
         Folder::create(owner: $this->user, name: 'Projects');
         $this->openApp();
         $this->row('Projects')->locator('.label')->click();
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
         $this->page->reload();
         $this->page->waitForSelector('#tree .row');
         $this->page->waitForFunction("() => document.querySelectorAll('#tree .row.selected').length === 1");
@@ -126,7 +126,7 @@ final class DownloadButtonSelectionUiTest extends SelectionUiTestCase
         $this->openNote('Alpha');
         $before = $this->otherControlStates();
         $this->row('Projects')->locator('.label')->click();
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
         $this->assertSame($before, $this->otherControlStates());
         $this->assertFalse($this->page->locator('#btn-view-editor')->isDisabled());
     }

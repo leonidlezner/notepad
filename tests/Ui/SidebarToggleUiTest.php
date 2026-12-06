@@ -258,7 +258,7 @@ final class SidebarToggleUiTest extends UiTestCase
         $this->openAppAt(600);
         $this->toggle()->click();
         $this->row('Projects')->click();
-        $this->page->waitForTimeout(200);
+        $this->page->settle();
         $this->assertSidebarOpen('after folder click');
     }
 
@@ -272,7 +272,7 @@ final class SidebarToggleUiTest extends UiTestCase
         $this->row('Inside')->waitFor();
         $this->assertSidebarOpen('after expand');
         $this->row('Projects')->locator('.icon-chevron')->click();
-        $this->page->waitForTimeout(200);
+        $this->page->settle();
         $this->assertSidebarOpen('after collapse');
     }
 
@@ -366,7 +366,7 @@ final class SidebarToggleUiTest extends UiTestCase
         $this->reloadApp();
         $this->openNote('Alpha');
         $this->setWidth(600);
-        $this->page->waitForTimeout(300);
+        $this->page->settle();
         $this->setWidth(1280);
         $this->page->waitForFunction('document.getElementById("preview").getBoundingClientRect().width > 0');
         $this->assertSame('true', (string) $this->page->locator('#btn-view-split')->getAttribute('aria-pressed'));
@@ -424,12 +424,12 @@ final class SidebarToggleUiTest extends UiTestCase
         $this->waitForDraft();
 
         $this->setWidth(600);
-        $this->page->waitForTimeout(300);
+        $this->page->settle();
         $this->assertSame('unsaved', $this->bodyText(), 'text survives narrowing');
         $this->assertSame(1, $this->row('Alpha')->locator('.dot')->count(), 'dirty dot survives narrowing');
 
         $this->setWidth(1280);
-        $this->page->waitForTimeout(300);
+        $this->page->settle();
         $this->assertSame('unsaved', $this->bodyText(), 'text survives widening');
         $this->assertSame('Alpha', $this->page->inputValue('#title'));
         $this->assertSame('split', $this->storedValue($this->viewModeKey()));

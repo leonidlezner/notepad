@@ -22,13 +22,13 @@ class FolderDoubleClickUiTest extends UiTestCase
 
         $this->doubleClickName('F');
         $this->row('Inside')->waitFor();
-        $this->page->waitForTimeout(300);
+        $this->page->settle();
         $this->assertSame(1, $this->row('Inside')->count());
         $this->assertTrue($this->isSelected('F'));
 
         $this->doubleClickName('F');
         $this->page->waitForFunction('document.querySelectorAll("#tree .row").length === 1');
-        $this->page->waitForTimeout(300);
+        $this->page->settle();
         $this->assertSame(0, $this->row('Inside')->count());
         $this->assertTrue($this->isSelected('F'));
     }

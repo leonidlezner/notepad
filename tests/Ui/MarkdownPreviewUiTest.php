@@ -150,7 +150,7 @@ final class MarkdownPreviewUiTest extends UiTestCase
     public function testUnsafeHtmlIsSanitized(string $payload): void
     {
         $this->openNote("before\n\n" . $payload . "\n\nafter");
-        $this->page->waitForTimeout(200);
+        $this->page->settle();
         $this->assertSame(0, $this->previewCount('script'), 'script element in preview');
         $this->assertSame(0, $this->previewCount('iframe'), 'iframe element in preview');
         $this->assertSame(0, $this->previewCount('style'), 'style element in preview');

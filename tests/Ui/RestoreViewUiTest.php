@@ -62,7 +62,7 @@ final class RestoreViewUiTest extends SelectionUiTestCase
         $this->row('N2')->click();
         $this->page->waitForSelector('#editor:not([hidden])');
         $this->shiftClick('N3');
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
         $this->assertSame(['N2', 'N3'], $this->sortedSelectedNames());
 
         $this->reloadTree();
@@ -108,7 +108,7 @@ final class RestoreViewUiTest extends SelectionUiTestCase
         $this->reloadTree();
         $this->row('T')->waitFor();
         $this->page->waitForFunction('document.getElementById("editor").hidden === false');
-        $this->page->waitForTimeout(300);
+        $this->page->waitForTimeout(self::DEBOUNCE_MS);
         $prompts = array_filter($this->dialogs, static fn ($d) => str_contains($d[1], 'newer unsaved version'));
         $this->assertCount(1, $prompts);
         $this->assertSame('unsaved local', $this->bodyText());
@@ -125,14 +125,14 @@ final class RestoreViewUiTest extends SelectionUiTestCase
         $this->page->waitForSelector('#editor:not([hidden])');
         $this->ctrlClick('Gone');
         $this->ctrlClick('C');
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
         $this->startPageErrors();
 
         $a->delete();
         $folder->delete();
         $this->reloadTree();
         $this->row('C')->waitFor();
-        $this->page->waitForTimeout(300);
+        $this->page->waitForTimeout(self::DEBOUNCE_MS);
         $this->assertSame([], $this->page->pageErrors());
         $this->assertSame(0, $this->row('A')->count());
         $this->assertSame(0, $this->row('Gone')->count());
@@ -158,7 +158,7 @@ final class RestoreViewUiTest extends SelectionUiTestCase
 
         $this->login();
         $this->page->waitForSelector('#tree');
-        $this->page->waitForTimeout(300);
+        $this->page->waitForTimeout(self::DEBOUNCE_MS);
         $this->assertSame(1, $this->row('F')->count());
         $this->assertSame(0, $this->row('Inside')->count());
         $this->assertTrue($this->page->locator('#editor')->isHidden());
@@ -179,7 +179,7 @@ final class RestoreViewUiTest extends SelectionUiTestCase
         $this->page->waitForURL('**/accounts/login/');
         $this->login('bob', 'pw');
         $this->page->waitForSelector('#tree');
-        $this->page->waitForTimeout(300);
+        $this->page->waitForTimeout(self::DEBOUNCE_MS);
         $this->assertSame(0, $this->row('AliceNote')->count());
         $this->assertSame(0, $this->row('AliceF')->count());
         $this->assertTrue($this->page->locator('#editor')->isHidden());
@@ -197,7 +197,7 @@ final class RestoreViewUiTest extends SelectionUiTestCase
         $this->startPageErrors();
         $this->reloadTree();
         $this->row('N')->waitFor();
-        $this->page->waitForTimeout(300);
+        $this->page->waitForTimeout(self::DEBOUNCE_MS);
         $this->assertSame([], $this->page->pageErrors());
         $this->assertTrue($this->page->locator('#editor')->isHidden());
         $this->assertSame([], $this->selectedNames());
@@ -213,13 +213,13 @@ final class RestoreViewUiTest extends SelectionUiTestCase
         $this->row('Inside')->click();
         $this->page->waitForSelector('#editor:not([hidden])');
         $this->ctrlClick('Other');
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
 
         $tab2 = $this->context->newPage();
         $tab2->setDefaultTimeout(10000);
         $tab2->goto(self::$baseUrl . '/');
         $tab2->waitForSelector('#tree .row');
-        usleep(300000);
+        usleep(self::DEBOUNCE_MS * 1000);
         $this->assertSame(1, $tab2->locator('#tree .row')->filter(['hasText' => 'Inside'])->count());
         $this->assertSame(0, $tab2->locator('#tree .row.selected')->count());
         $this->assertTrue($tab2->locator('#editor')->isHidden());

@@ -64,7 +64,7 @@ final class SidebarDividerUiTest extends UiTestCase
         $this->page->mouse()->down();
         $this->page->mouse()->move($x, $cy, ['steps' => 8]);
         $this->page->mouse()->up();
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
     }
 
     private function focusDivider(): void
@@ -142,7 +142,7 @@ final class SidebarDividerUiTest extends UiTestCase
         $this->page->mouse()->move($x, $y);
         $this->page->mouse()->down();
         $this->page->mouse()->up();
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
         $this->assertEqualsWithDelta(self::DEFAULT_WIDTH, $this->sidebarWidth(), 2.0, 'a press without a move must not change the width');
 
         $this->dragTo(400.0);
@@ -206,11 +206,11 @@ final class SidebarDividerUiTest extends UiTestCase
         $start = $this->sidebarWidth();
 
         $this->page->keyboard()->press('ArrowRight');
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
         $grown = $this->sidebarWidth();
         $this->page->keyboard()->press('ArrowLeft');
         $this->page->keyboard()->press('ArrowLeft');
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
         $shrunk = $this->sidebarWidth();
 
         $this->assertEqualsWithDelta($start + 20, $grown, 1.5, 'ArrowRight grows the sidebar by 20px');
@@ -223,7 +223,7 @@ final class SidebarDividerUiTest extends UiTestCase
         $this->openApp();
         $this->focusDivider();
         $this->page->keyboard()->press('ArrowRight');
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
 
         $this->assertNotNull($this->stored(), 'a key press must store the width');
         $this->assertEqualsWithDelta(300.0, (float) $this->stored(), 1.5);
@@ -237,7 +237,7 @@ final class SidebarDividerUiTest extends UiTestCase
         [$x, $y] = $this->dividerBox();
 
         $this->page->mouse()->dblclick($x, $y);
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
 
         $this->assertEqualsWithDelta(self::DEFAULT_WIDTH, $this->sidebarWidth(), 2.0, 'double-click resets to 280px');
         $this->assertEqualsWithDelta(self::DEFAULT_WIDTH, (float) $this->stored(), 1.5, 'the reset is stored');

@@ -195,7 +195,7 @@ final class DraftUiTest extends UiTestCase
         $this->waitForDraft();
         $this->dialogAccept = false;
         $this->row('B')->click();
-        $this->page->waitForTimeout(300);
+        $this->waitForDialog();
         $this->assertCount(1, $this->dialogs);
         $this->assertSame('changed', $this->bodyText());
         $this->assertCount(1, $this->draftKeys());
@@ -212,7 +212,7 @@ final class DraftUiTest extends UiTestCase
         $this->waitForDraft();
         $this->dialogAccept = false;
         $this->page->click('#btn-new-note');
-        $this->page->waitForTimeout(300);
+        $this->waitForDialog();
         $this->assertSame(1, Note::count());
         $this->assertSame('changed', $this->bodyText());
         $this->assertCount(1, $this->draftKeys());
@@ -244,7 +244,7 @@ final class DraftUiTest extends UiTestCase
         $this->row('A')->click();
         $this->page->fill('#body', 'changed');
         $this->row('A')->click();
-        $this->page->waitForTimeout(200);
+        $this->page->waitForTimeout(self::DEBOUNCE_MS);
         $this->assertSame([], $this->dialogs);
         $this->assertSame('changed', $this->bodyText());
     }
@@ -271,7 +271,7 @@ final class DraftUiTest extends UiTestCase
         $this->waitForDraft();
         $this->dialogAccept = false;
         $this->page->click('#logout-form button');
-        $this->page->waitForTimeout(300);
+        $this->waitForDialog();
         $this->assertStringStartsWith(self::$baseUrl . '/notes/', $this->page->url());
         $this->assertCount(1, $this->draftKeys());
     }

@@ -173,7 +173,7 @@ final class TreeUiTest extends UiTestCase
         $this->row('Safe')->click();
         $this->dialogAccept = false;
         $this->page->click('#btn-delete');
-        $this->page->waitForTimeout(300);
+        $this->waitForDialog();
         $this->assertSame(1, Note::count());
         $this->assertSame(1, $this->row('Safe')->count());
     }

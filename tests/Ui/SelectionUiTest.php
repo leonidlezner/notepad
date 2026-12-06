@@ -47,7 +47,7 @@ final class SelectionUiTest extends SelectionUiTestCase
         Note::create(owner: $this->user, title: 'Inside', folder: $folder);
         $this->openApp();
         $this->ctrlClick('Projects');
-        $this->page->waitForTimeout(200);
+        $this->page->settle();
         $this->assertTrue($this->isSelected('Projects'));
         $this->assertSame(0, $this->row('Inside')->count());
     }
@@ -61,7 +61,7 @@ final class SelectionUiTest extends SelectionUiTestCase
         $this->page->keyboard()->down(self::mod());
         $this->page->mouse()->dblclick($x, $y);
         $this->page->keyboard()->up(self::mod());
-        $this->page->waitForTimeout(300);
+        $this->page->settle();
         $this->assertFalse($this->isSelected('Projects'));
         $this->assertSame(0, $this->row('Inside')->count());
     }
@@ -74,7 +74,7 @@ final class SelectionUiTest extends SelectionUiTestCase
         $this->openApp();
         $this->row('N2')->click();
         $this->shiftClick('N3');
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
         $this->assertSame(['N2', 'N3'], $this->sortedSelectedNames());
         $this->row('N1')->click();
         $this->shiftClick('N3');
@@ -102,7 +102,7 @@ final class SelectionUiTest extends SelectionUiTestCase
         $this->row('Projects')->locator('.label')->click();
         $this->ctrlClick('Archive');
         $this->page->keyboard()->press('Escape');
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
         $this->assertSame([], $this->selectedNames());
     }
 
@@ -116,7 +116,7 @@ final class SelectionUiTest extends SelectionUiTestCase
         $this->ctrlClick('Projects');
         $this->page->click('#title');
         $this->page->keyboard()->press('Escape');
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
         $this->assertSame(['Alpha', 'Projects'], $this->sortedSelectedNames());
     }
 

@@ -64,9 +64,16 @@ final class UiPage
         $this->page->waitForURL($pattern);
     }
 
+    /** Only for asserting that nothing happens; wait for an observable condition otherwise. */
     public function waitForTimeout(int $ms): void
     {
         usleep($ms * 1000);
+    }
+
+    /** Resolves after two animation frames, so layout and handlers of a preceding input have run. */
+    public function settle(): void
+    {
+        $this->page->evaluate('() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
     }
 
     /** @param array<string, mixed> $options */

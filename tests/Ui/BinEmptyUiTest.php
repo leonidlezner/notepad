@@ -108,7 +108,7 @@ final class BinEmptyUiTest extends BinUiTestCase
         $this->dialogAccept = false;
 
         $this->page->click('#btn-empty-bin');
-        $this->page->waitForTimeout(300);
+        $this->waitForDialog();
 
         $this->assertSame('true', $this->page->locator('#bin-toggle')->getAttribute('aria-expanded'), 'the bin stays expanded');
         $this->assertSame(1, count($this->dialogs), 'the click opened the confirm only');
@@ -142,7 +142,7 @@ final class BinEmptyUiTest extends BinUiTestCase
         $this->dialogAccept = false;
 
         $this->page->click('#btn-empty-bin');
-        $this->page->waitForTimeout(300);
+        $this->waitForDialog();
 
         $this->assertSame(self::CONFIRM, $this->lastDialogMessage());
         $this->assertSame('2', $this->binCount());
@@ -160,7 +160,7 @@ final class BinEmptyUiTest extends BinUiTestCase
         $this->dialogAccept = false;
 
         $this->page->click('#btn-empty-bin');
-        $this->page->waitForTimeout(300);
+        $this->waitForDialog();
 
         $this->assertSame(self::CONFIRM, $this->lastDialogMessage());
         $this->assertSame(1, count($this->dialogs), 'exactly one confirm');
@@ -233,7 +233,7 @@ final class BinEmptyUiTest extends BinUiTestCase
         $this->page->mouse()->down();
         $this->page->mouse()->move($x, $y - 60, ['steps' => 8]);
         $this->page->mouse()->up();
-        $this->page->waitForTimeout(200);
+        $this->page->settle();
 
         $this->assertEqualsWithDelta($height, $this->binHeight(), 2.0, 'a press on the button must not resize the bin');
         $this->assertSame($stored, $this->storedValue($this->binKey()), 'no bin state is stored by a press on the button');
@@ -252,7 +252,7 @@ final class BinEmptyUiTest extends BinUiTestCase
         $this->page->keyboard()->press('ArrowUp');
         $this->page->keyboard()->press('ArrowUp');
         $this->page->keyboard()->press('ArrowDown');
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
 
         $this->assertEqualsWithDelta($height, $this->binHeight(), 1.0, 'arrow keys on the button must not resize the bin');
         $this->assertSame('btn-empty-bin', (string) $this->page->evaluate('() => document.activeElement?.id'));

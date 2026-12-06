@@ -98,7 +98,7 @@ final class NoteUrlUiTest extends UiTestCase
         $after = $this->historyLength();
 
         $this->openByClick('Alpha');
-        $this->page->waitForTimeout(200);
+        $this->page->settle();
 
         $this->assertSame($after, $this->historyLength());
     }
@@ -151,7 +151,7 @@ final class NoteUrlUiTest extends UiTestCase
         Note::create(owner: $this->user, title: 'Beta', body: 'b');
         $this->openApp();
         $this->openByClick('Beta');
-        $this->page->waitForTimeout(200);
+        $this->page->settle();
 
         $this->page->goto(self::$baseUrl . $this->noteUrl($a));
 
@@ -275,7 +275,7 @@ final class NoteUrlUiTest extends UiTestCase
 
         $this->page->page->goBack();
         $this->waitForConfirm();
-        $this->page->waitForTimeout(300);
+        $this->page->waitForTimeout(self::DEBOUNCE_MS);
 
         $this->assertContains('confirm', $this->dialogTypes());
         $this->waitForPath($this->noteUrl($b));

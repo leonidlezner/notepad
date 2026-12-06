@@ -105,7 +105,7 @@ final class BinUiTest extends BinUiTestCase
         $this->ctrlClick('N2');
         $this->dialogAccept = false;
         $this->page->click('#btn-delete');
-        $this->page->waitForTimeout(300);
+        $this->waitForDialog();
 
         $this->assertSame(
             "Move 2 item(s) and 0 folder(s) to the bin? This includes everything inside the selected folders.\n\nSome of these notes have unsaved changes, which will be lost.",
@@ -121,7 +121,7 @@ final class BinUiTest extends BinUiTestCase
         $this->row('Safe')->click();
         $this->dialogAccept = false;
         $this->page->click('#btn-delete');
-        $this->page->waitForTimeout(300);
+        $this->waitForDialog();
 
         $this->assertSame(1, $this->row('Safe')->count());
         $this->assertSame('0', $this->binCount());
@@ -279,7 +279,7 @@ final class BinUiTest extends BinUiTestCase
         $this->page->keyboard()->type('zzz');
         $this->page->locator('#title')->click();
         $this->page->keyboard()->type('zzz');
-        $this->page->waitForTimeout(300);
+        $this->page->settle();
 
         $this->assertSame('Old body', $this->bodyText());
         $this->assertSame('Gone', $this->page->inputValue('#title'));
@@ -300,7 +300,7 @@ final class BinUiTest extends BinUiTestCase
         Folder::create(owner: $this->user, name: 'F', deletedAt: self::T_NEW);
         $this->openApp();
         $this->binRow('F')->locator('.label')->click();
-        $this->page->waitForTimeout(300);
+        $this->page->settle();
 
         $this->assertTrue($this->page->locator('#editor')->isHidden());
         $this->assertSame('/', $this->path());
@@ -314,7 +314,7 @@ final class BinUiTest extends BinUiTestCase
         $note = Note::create(owner: $this->user, title: 'Gone', deletedAt: self::T_NEW);
         $this->openApp();
         $this->binRow('Gone')->dragTo($this->row('F'));
-        $this->page->waitForTimeout(300);
+        $this->page->waitForTimeout(self::DEBOUNCE_MS);
 
         $note->refreshFromDb();
         $this->assertNotNull($note->deletedAt, 'binned note stays in the bin');
