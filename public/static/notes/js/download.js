@@ -7,7 +7,9 @@ const RESERVED_NAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 
 export function fileNameFor(title, extension = 'md') {
   let name = title
-    .replace(/[\/\\:*?"<>|\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+    // Control characters are removed on purpose.
+    // eslint-disable-next-line no-control-regex
+    .replace(/[/\\:*?"<>|\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/^\.+|\.+$/g, '')

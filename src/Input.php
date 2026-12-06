@@ -10,7 +10,9 @@ final class Input
     public const MAX_NAME_LENGTH = 255;
     public const MAX_BULK_ITEMS = 1000;
 
-    /** @param array<string, mixed> $data */
+    /**
+     * @param array<string, mixed> $data
+     */
     public static function text(array $data, string $key, ?int $maxLength = null): string
     {
         $value = array_key_exists($key, $data) ? $data[$key] : '';
@@ -26,7 +28,9 @@ final class Input
         return $value;
     }
 
-    /** @param array<string, mixed> $data */
+    /**
+     * @param array<string, mixed> $data
+     */
     public static function uuid(array $data, string $key): ?string
     {
         $value = $data[$key] ?? null;

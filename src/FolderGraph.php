@@ -9,12 +9,16 @@ final class FolderGraph
 {
     public const MAX_DEPTH = 64;
 
-    /** @param array<string, ?string> $parents folder id => parent id */
+    /**
+     * @param array<string, ?string> $parents folder id => parent id
+     */
     private function __construct(private array $parents)
     {
     }
 
-    /** @param array<string, ?string> $parents folder id => parent id (null at the top level) */
+    /**
+     * @param array<string, ?string> $parents folder id => parent id (null at the top level)
+     */
     public static function fromParents(array $parents): self
     {
         return new self($parents);
@@ -128,7 +132,11 @@ final class FolderGraph
         return array_values($byDepth);
     }
 
-    /** True if the folder itself or any of its ancestors is in the list. */
+    /**
+     * True if the folder itself or any of its ancestors is in the list.
+     *
+     * @param list<string> $selectedFolderIds
+     */
     public function isInsideAny(?string $folderId, array $selectedFolderIds): bool
     {
         $selected = array_flip($selectedFolderIds);

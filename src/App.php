@@ -14,7 +14,9 @@ final class App
 
     private Router $router;
 
-    /** @param array<string, string> $config */
+    /**
+     * @param array<string, string> $config
+     */
     public function __construct(private PDO $pdo, private array $config)
     {
         $this->router = new Router();
@@ -54,10 +56,10 @@ final class App
         $folders = new FolderRepository($this->pdo);
         $notes = new NoteRepository($this->pdo);
         (new TreeController($folders, $notes))->register($this->router, $guard);
-        (new FolderController($this->pdo, $folders, $notes, $this->users))->register($this->router, $guard);
+        (new FolderController($folders, $notes, $this->users))->register($this->router, $guard);
         (new NoteController($this->pdo, $folders, $notes, $this->users))->register($this->router, $guard);
         (new LibraryController(new LibraryRepository($this->pdo)))->register($this->router, $guard);
-        (new BinController($this->pdo, $folders, $notes, $this->users))->register($this->router, $guard);
+        (new BinController($folders, $notes, $this->users))->register($this->router, $guard);
         (new BulkController($this->pdo, $folders, $notes, $this->users))->register($this->router, $guard);
     }
 
@@ -88,6 +90,9 @@ final class App
         return $this->auth->authenticate($request);
     }
 
+    /**
+     * @param array<string, mixed> $session
+     */
     public function checkCsrf(Request $request, array $session): ?Response
     {
         return $this->auth->checkCsrf($request, $session);

@@ -20,7 +20,7 @@ final class FolderRepository
     {
         $stmt = $this->pdo->prepare('SELECT id, parent_id, name FROM folders WHERE owner_id = ? AND deleted_at IS NULL ORDER BY name, created_at');
         $stmt->execute([$owner]);
-        return $stmt->fetchAll();
+        return array_values($stmt->fetchAll());
     }
 
     /** @return array<string, mixed>|null */
@@ -52,12 +52,18 @@ final class FolderRepository
         return $id;
     }
 
-    public function rename(string $id, string $name): void
+    /** Renames the owner's live folder; false means there was no such folder. */
+    public function rename(int $owner, string $id, string $name): bool
     {
-        $this->pdo->prepare('UPDATE folders SET name = ? WHERE id = ?')->execute([$name, $id]);
+        $stmt = $this->pdo->prepare('UPDATE folders SET name = ? WHERE id = ? AND owner_id = ? AND deleted_at IS NULL');
+        $stmt->execute([$name, $id, $owner]);
+        // MySQL counts a rename to the same name as no change.
+        return $stmt->rowCount() > 0 || $this->find($owner, $id) !== null;
     }
 
-    /** @param list<string> $ids */
+    /**
+     * @param list<string> $ids
+     */
     public function setParent(int $owner, array $ids, ?string $parentId): void
     {
         $this->inChunks($ids, fn (string $marks, array $chunk) => $this->pdo
@@ -108,7 +114,7 @@ final class FolderRepository
             . 'ORDER BY f.deleted_at DESC, f.name, f.created_at'
         );
         $stmt->execute([$owner]);
-        return $stmt->fetchAll();
+        return array_values($stmt->fetchAll());
     }
 
     /**
@@ -155,7 +161,11 @@ final class FolderRepository
         return $parents;
     }
 
-    /** Takes the folders out of the bin. @param list<string> $ids */
+    /**
+     * Takes the folders out of the bin.
+     *
+     * @param list<string> $ids
+     */
     public function restore(int $owner, array $ids, string $deletedAt): void
     {
         $this->inChunks($ids, fn (string $marks, array $chunk) => $this->pdo

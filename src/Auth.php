@@ -31,7 +31,11 @@ final class Auth
         return $this->checkCsrf($request, $session) ?? ['user' => $user, 'session' => $session];
     }
 
-    /** Returns null when the request is safe or carries the right token, else a 403 response. */
+    /**
+     * Returns null when the request is safe or carries the right token, else a 403 response.
+     *
+     * @param array<string, mixed> $session
+     */
     public function checkCsrf(Request $request, array $session): ?Response
     {
         if (in_array($request->method(), ['GET', 'HEAD', 'OPTIONS'], true)) {

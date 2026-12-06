@@ -92,7 +92,13 @@ final class Request
     public function form(): array
     {
         parse_str($this->body, $fields);
-        return array_filter($fields, 'is_string');
+        $strings = [];
+        foreach ($fields as $name => $value) {
+            if (is_string($value)) {
+                $strings[(string) $name] = $value;
+            }
+        }
+        return $strings;
     }
 
     public function cookie(string $name): ?string

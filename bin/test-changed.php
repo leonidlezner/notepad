@@ -9,6 +9,9 @@ $root = dirname(__DIR__);
 $run = in_array('--run', $argv, true);
 $base = (string) (array_values(array_filter(array_slice($argv, 1), fn (string $a): bool => !str_starts_with($a, '--')))[0] ?? 'main');
 
+/**
+ * @return list<string>
+ */
 function git(string $root, string $args): array
 {
     exec('git -C ' . escapeshellarg($root) . ' ' . $args . ' 2>/dev/null', $lines);

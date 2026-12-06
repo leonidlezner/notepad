@@ -35,7 +35,7 @@ final class LibraryController
     /**
      * Decoded with objects kept as objects, so empty objects in an item survive the round trip.
      *
-     * @return list<object>
+     * @return list<\stdClass>
      * @throws ValidationFailed
      */
     private function items(string $body): array
@@ -48,11 +48,13 @@ final class LibraryController
         if (!$data instanceof \stdClass || !isset($data->libraryItems) || !is_array($data->libraryItems) || count($data->libraryItems) > self::MAX_ITEMS) {
             throw new ValidationFailed('libraryItems must be a list of at most ' . self::MAX_ITEMS . ' items');
         }
+        $items = [];
         foreach ($data->libraryItems as $item) {
             if (!$item instanceof \stdClass || !isset($item->id) || !is_string($item->id) || !isset($item->elements) || !is_array($item->elements)) {
                 throw new ValidationFailed('each library item needs a string id and a list of elements');
             }
+            $items[] = $item;
         }
-        return $data->libraryItems;
+        return $items;
     }
 }

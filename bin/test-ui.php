@@ -25,7 +25,7 @@ foreach (glob($root . '/tests/Ui/*Test.php') ?: [] as $file) {
     $classes[basename($file, '.php')] = preg_match_all('/function test/', (string) file_get_contents($file));
 }
 arsort($classes);
-$workers = min($workers, count($classes));
+$workers = max(1, min($workers, count($classes)));
 $load = array_fill(0, $workers, 0);
 $assigned = array_fill(0, $workers, []);
 foreach ($classes as $class => $weight) {

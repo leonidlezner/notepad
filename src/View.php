@@ -6,6 +6,9 @@ namespace Notebook;
 
 final class View
 {
+    /**
+     * @param array<string, mixed> $vars
+     */
     public static function render(string $template, array $vars = []): string
     {
         extract($vars, EXTR_SKIP);

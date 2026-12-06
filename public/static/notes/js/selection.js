@@ -61,7 +61,7 @@ export function toggleSelection(type, id) {
 export function selectRange(type, id, additive) {
   const anchor = state.selected || { type, id };
   let from = state.visible.findIndex((r) => r.type === anchor.type && r.id === anchor.id);
-  let to = state.visible.findIndex((r) => r.type === type && r.id === id);
+  const to = state.visible.findIndex((r) => r.type === type && r.id === id);
   if (from < 0) from = to;
   if (to < 0) return false;
   const [start, end] = from <= to ? [from, to] : [to, from];
