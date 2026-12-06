@@ -8,7 +8,9 @@ const RESERVED_NAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 function trimDots(text, leading = true) {
   let start = 0;
   let end = text.length;
-  while (leading && start < end && text[start] === '.') start += 1;
+  if (leading) {
+    while (start < end && text[start] === '.') start += 1;
+  }
   while (end > start && text[end - 1] === '.') end -= 1;
   return text.slice(start, end);
 }
