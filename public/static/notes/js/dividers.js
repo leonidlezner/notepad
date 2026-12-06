@@ -29,8 +29,8 @@ function save(key, value) {
   } catch { /* the size just won't be remembered */ }
 }
 
-const clampSidebar = (width) => Math.round(Math.min(window.innerWidth * MAX_SIDEBAR_SHARE, Math.max(MIN_SIDEBAR, width)));
-const clampSplit = (ratio) => Math.min(MAX_SPLIT, Math.max(MIN_SPLIT, ratio));
+const clampSidebar = (width) => (Number.isFinite(width) ? Math.round(Math.min(window.innerWidth * MAX_SIDEBAR_SHARE, Math.max(MIN_SIDEBAR, width))) : DEFAULT_SIDEBAR);
+const clampSplit = (ratio) => (Number.isFinite(ratio) ? Math.min(MAX_SPLIT, Math.max(MIN_SPLIT, ratio)) : DEFAULT_SPLIT);
 
 function applySidebar() {
   el.sidebar.style.width = isCompact() ? '' : `${clampSidebar(sidebarWidth)}px`;
