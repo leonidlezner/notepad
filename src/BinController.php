@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Notebook;
 
-/** The bin: listing binned items, reading a binned note and restoring an item. */
+/** The bin's routes; the restore and empty rules are in TrashService and Trash. */
 final class BinController
 {
     public function __construct(
         private FolderRepository $folders,
         private NoteRepository $notes,
-        private UserRepository $users,
+        private TrashService $trash,
     ) {
     }
 
@@ -31,11 +31,7 @@ final class BinController
 
     private function empty(Request $request, int $owner): Response
     {
-        $deleted = $this->users->locked($owner, function () use ($owner): array {
-            $notes = $this->notes->purgeBinned($owner);
-            return ['folders' => $this->folders->purgeBinned($owner), 'notes' => $notes];
-        });
-        return Response::json(['deleted' => $deleted]);
+        return Response::json(['deleted' => $this->trash->empty($owner)]);
     }
 
     /**
@@ -56,59 +52,6 @@ final class BinController
         }
         $id = Input::uuid($data, 'id') ?? throw new ValidationFailed('id is required');
 
-        $restored = $this->users->locked($owner, function () use ($owner, $type, $id): array {
-            return $type === 'note' ? $this->restoreNote($owner, $id) : $this->restoreFolder($owner, $id);
-        });
-        return Response::json(['restored' => $restored]);
-    }
-
-    /** @return array{folders: int, notes: int} */
-    private function restoreNote(int $owner, string $id): array
-    {
-        $note = $this->notes->findBinned($owner, $id);
-        if ($note === null || !$this->isTopLevel($this->notes->binned($owner), $id)) {
-            throw new NotFound();
-        }
-        $folder = $note['folder_id'] !== null ? $this->folders->find($owner, $note['folder_id']) : null;
-        $this->notes->restore($owner, $id, $folder['id'] ?? null);
-        return ['folders' => 0, 'notes' => 1];
-    }
-
-    /** @return array{folders: int, notes: int} */
-    private function restoreFolder(int $owner, string $id): array
-    {
-        $folder = $this->folders->findBinned($owner, $id);
-        if ($folder === null || !$this->isTopLevel($this->folders->binned($owner), $id)) {
-            throw new NotFound();
-        }
-        $deletedAt = $folder['deleted_at'];
-        $binned = FolderGraph::fromParents($this->folders->binnedParents($owner, $deletedAt));
-        $ids = [$id, ...$binned->descendants($id)];
-
-        $live = FolderGraph::fromParents($this->folders->parents($owner));
-        $parent = $folder['parent_id'];
-        if ($parent !== null && (!$live->has($parent) || $live->depth($parent) + $binned->subtreeHeight($id) > FolderGraph::MAX_DEPTH)) {
-            $parent = null;
-        }
-        if ($parent !== $folder['parent_id']) {
-            $this->folders->setParent($owner, [$id], $parent);
-        }
-        $this->folders->restore($owner, $ids, $deletedAt);
-        $this->notes->restoreInFolders($owner, $ids, $deletedAt);
-        $noteCount = $this->notes->countInFolders($owner, $ids);
-        return ['folders' => count($ids), 'notes' => $noteCount];
-    }
-
-    /**
-     * @param list<array<string, mixed>> $topLevel
-     */
-    private function isTopLevel(array $topLevel, string $id): bool
-    {
-        foreach ($topLevel as $row) {
-            if ($row['id'] === $id) {
-                return true;
-            }
-        }
-        return false;
+        return Response::json(['restored' => $this->trash->restore($owner, $type, $id)]);
     }
 }

@@ -59,7 +59,7 @@ final class App
         (new FolderController($folders, $notes, $this->users))->register($this->router, $guard);
         (new NoteController($this->pdo, $folders, $notes, $this->users))->register($this->router, $guard);
         (new LibraryController(new LibraryRepository($this->pdo)))->register($this->router, $guard);
-        (new BinController($folders, $notes, $this->users))->register($this->router, $guard);
+        (new BinController($folders, $notes, new TrashService($folders, $notes, $this->users)))->register($this->router, $guard);
         (new BulkController($this->pdo, $folders, $notes, $this->users))->register($this->router, $guard);
     }
 
