@@ -122,7 +122,7 @@ function fieldsWithDraft(note) {
 export async function openNote(id, nav = 'push') {
   closeOverlay();
   const request = ++openRequest;
-  if (state.current && state.current.id === id) return true;
+  if (state.current && state.current.id === id && !state.current.binned) return true;
   const result = await api('GET', `/api/notes/${id}/`);
   if (request !== openRequest) return false;
   if (!result.ok) {

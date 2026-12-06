@@ -264,7 +264,7 @@ final class NoteUrlUiTest extends UiTestCase
 
     public function testBackWithUnsavedEditsCancelRestoresUrlAndEdits(): void
     {
-        Note::create(owner: $this->user, title: 'Alpha', body: 'alpha body');
+        $a = Note::create(owner: $this->user, title: 'Alpha', body: 'alpha body');
         $b = Note::create(owner: $this->user, title: 'Beta', body: 'beta body');
         $this->openApp();
         $this->openByClick('Alpha');
@@ -272,6 +272,7 @@ final class NoteUrlUiTest extends UiTestCase
         $this->page->fill('#body', 'beta unsaved');
         $this->dialogs = [];
         $this->dialogAccept = false;
+        $before = $this->historyLength();
 
         $this->page->page->goBack();
         $this->waitForConfirm();
@@ -281,6 +282,15 @@ final class NoteUrlUiTest extends UiTestCase
         $this->waitForPath($this->noteUrl($b));
         $this->assertSame('Beta', $this->page->inputValue('#title'));
         $this->assertSame('beta unsaved', $this->bodyText());
+        $this->page->settle();
+        $this->assertSame($before, $this->historyLength(), 'cancelled back must not add a history entry');
+
+        $this->dialogs = [];
+        $this->dialogAccept = true;
+        $this->page->page->goBack();
+        $this->waitForPath($this->noteUrl($a));
+        $this->waitForTitleField('Alpha');
+        $this->assertSame('alpha body', $this->bodyText());
     }
 
     public function testBackWithUnsavedEditsAcceptDiscardsAndNavigates(): void

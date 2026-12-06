@@ -68,7 +68,6 @@ final class TrashService
             $this->folders->setParent($owner, [$id], $parent);
         }
         $this->folders->restore($owner, $ids, $deletedAt);
-        $this->notes->restoreInFolders($owner, $ids, $deletedAt);
-        return ['folders' => count($ids), 'notes' => $this->notes->countInFolders($owner, $ids)];
+        return ['folders' => count($ids), 'notes' => $this->notes->restoreInFolders($owner, $ids, $deletedAt)];
     }
 }

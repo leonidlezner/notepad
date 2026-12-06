@@ -322,6 +322,29 @@ final class BinUiTest extends BinUiTestCase
         $this->assertSame(0, $this->page->locator('#tree .row')->filter(['hasText' => 'Gone'])->count());
     }
 
+    public function testOpenBinnedNoteBecomesEditableAfterRestoreInAnotherTab(): void
+    {
+        $note = Note::create(owner: $this->user, title: 'Gone', body: 'Old body', deletedAt: self::T_NEW);
+        $this->openApp();
+        $this->openBinNote('Gone');
+        $this->assertTrue($this->titleReadOnly());
+
+        // Another tab restores the note; this tab only learns about it when its tree reloads (the app's own tree:reload event).
+        Db::pdo()->prepare('UPDATE notes SET deleted_at = NULL WHERE id = ?')->execute([$note->id]);
+        $this->page->evaluate('async () => { const m = await import("/static/notes/js/events.js"); await m.emitAsync("tree:reload"); }');
+        $this->row('Gone')->waitFor();
+
+        $this->row('Gone')->click();
+        $this->page->waitForFunction(self::BANNER_HIDDEN);
+        $this->assertFalse($this->titleReadOnly(), 'restored note must be editable');
+        $this->assertSame('true', $this->editorContentEditable());
+
+        $this->page->click('#editor-host .cm-content');
+        $this->page->keyboard()->type('zzz');
+        $this->page->settle();
+        $this->assertStringContainsString('zzz', $this->bodyText());
+    }
+
     public function testRestoreFromOpenBinnedNoteMakesItEditable(): void
     {
         $note = Note::create(owner: $this->user, title: 'Gone', body: 'Old body', deletedAt: self::T_NEW);

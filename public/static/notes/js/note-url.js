@@ -16,7 +16,28 @@ function pathFor(id) {
 export function syncUrl(mode) {
   const path = pathFor(state.current ? state.current.id : null);
   if (mode === 'none' || location.pathname === path) return;
-  history[mode === 'push' ? 'pushState' : 'replaceState'](null, '', path);
+  if (mode === 'push') history.pushState({ i: index() + 1 }, '', path);
+  else history.replaceState({ i: index() }, '', path);
+  known = index();
+}
+
+// Every entry this page pushes carries its position, so a popstate tells how far the user moved and a cancelled
+// navigation can be undone without adding an entry.
+let known = history.state?.i ?? 0;
+const index = () => history.state?.i ?? 0;
+
+// Called first thing on popstate: how many entries the user moved (negative: back).
+export function arrivedAt() {
+  const delta = index() - known;
+  known = index();
+  return delta;
+}
+
+// Goes back to where the user was before a popstate that is being refused.
+export function undoMove(delta) {
+  if (!delta) return;
+  known -= delta;
+  history.go(-delta);
 }
 
 export function updateTitle() {

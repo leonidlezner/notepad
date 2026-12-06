@@ -9,7 +9,7 @@ import { openNote, closeEditor, cancelPendingOpen } from './documents.js';
 import { on } from './events.js';
 import { downloadNote } from './download.js';
 import { renderTree } from './tree.js';
-import { noteIdFromPath } from './note-url.js';
+import { noteIdFromPath, arrivedAt, undoMove } from './note-url.js';
 import { restoreView, clearView } from './view-state.js';
 import { initCreateButtons } from './toolbar.js';
 import { initBin, loadBin } from './bin.js';
@@ -65,11 +65,12 @@ document.addEventListener('keydown', (event) => {
 
 window.addEventListener('popstate', async () => {
   cancelPendingOpen();
+  const moved = arrivedAt();
   const id = noteIdFromPath();
   const currentId = state.current ? state.current.id : null;
   if (id === currentId) return;
   if (!confirmDiscardChanges()) {
-    history.pushState(null, '', `/notes/${currentId}/`);
+    undoMove(moved);
     return;
   }
   if (!id) {
