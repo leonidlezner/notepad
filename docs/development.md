@@ -20,6 +20,7 @@ How to set up the project, run it, test it, and what to watch out for. For what 
 |---|---|
 | Run the app | `php -c php-dev.ini -S localhost:8000 -t public public/router.php` |
 | New migration | add `migrations/NNN_name.sql` (next number), run `php bin/migrate.php` |
+| Backup | `bin/backup.php [file]` dumps the whole database as SQL (`src/Backup.php`) |
 | Users | `bin/create-user.php`, `bin/set-password.php`, `bin/delete-user.php` (add `--password-stdin` or `--yes` for scripts) |
 | API tests | `vendor/bin/phpunit --no-coverage` (about 2.5 min) |
 | UI tests | `php bin/test-ui.php` (parallel, 3 workers, about 1.3 min; `--workers=N`) or `vendor/bin/phpunit --testsuite ui --no-coverage` (one process, about 3.5 min) |
