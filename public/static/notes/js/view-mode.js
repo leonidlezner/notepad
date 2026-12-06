@@ -7,12 +7,6 @@ const storageKey = `notebook:${userId}:view-mode`;
 const compactKey = `notebook:${userId}:view-mode-compact`;
 const MODES = ['editor', 'split', 'preview'];
 
-let panes = null;
-let onChange = () => {};
-
-let mode = readMode();
-let compactMode = readCompactMode();
-
 function readMode() {
   try {
     const stored = localStorage.getItem(storageKey);
@@ -30,31 +24,31 @@ function readCompactMode() {
   }
 }
 
-export function viewMode() {
-  return isCompact() ? compactMode : mode;
-}
+// One instance per Markdown editor. `onChange` runs whenever the shown mode may have changed (so the toolbar can follow).
+export function createViewMode(panes, onChange) {
+  let mode = readMode();
+  let compactMode = readCompactMode();
 
-function show() {
-  const shown = viewMode();
-  panes.classList.toggle('view-editor', shown === 'editor');
-  panes.classList.toggle('view-preview', shown === 'preview');
-  onChange();
-}
+  const viewMode = () => (isCompact() ? compactMode : mode);
 
-export function setMode(value) {
-  if (isCompact()) compactMode = value;
-  else mode = value;
-  try {
-    localStorage.setItem(isCompact() ? compactKey : storageKey, value);
-  } catch { /* the choice just won't be remembered */ }
-  show();
-  if (value !== 'preview') document.querySelector('#editor-host .cm-content')?.focus();
-}
+  function show() {
+    const shown = viewMode();
+    panes.classList.toggle('view-editor', shown === 'editor');
+    panes.classList.toggle('view-preview', shown === 'preview');
+    onChange();
+  }
 
-// `onChange` runs whenever the shown mode may have changed (so the toolbar can follow).
-export function initViewMode(panesElement, onModeChange) {
-  panes = panesElement;
-  onChange = onModeChange;
+  function setMode(value) {
+    if (isCompact()) compactMode = value;
+    else mode = value;
+    try {
+      localStorage.setItem(isCompact() ? compactKey : storageKey, value);
+    } catch { /* the choice just won't be remembered */ }
+    show();
+    if (value !== 'preview') panes.querySelector('.cm-content')?.focus();
+  }
+
   onLayoutChange(show);
   show();
+  return { viewMode, setMode };
 }
