@@ -160,6 +160,7 @@ final class TreeUiTest extends UiTestCase
         $this->page->waitForSelector('#editor:not([hidden])');
         $this->page->click('#btn-delete');
         $this->page->waitForSelector('#editor[hidden]', ['state' => 'attached']);
+        $this->row('Doomed')->waitFor(['state' => 'detached']);
         $this->assertSame(0, Note::count(deleted_at: null));
         $this->assertSame(1, Note::count(binned: true));
         $this->assertSame(0, $this->row('Doomed')->count());
