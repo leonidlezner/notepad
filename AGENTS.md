@@ -8,8 +8,8 @@
 
 ## Docs
 
-- Read `docs/project-overview.md` first: the current state (layout, data model, frontend behavior, tests, known gaps). Then, as needed: `docs/development.md` (setup, commands, pitfalls), `docs/api.md` (HTTP API), `docs/deployment.md` (production checklist), `docs/adr/` (decisions), `GLOSSARY.md` (terms), `docs/issues/` (change briefs; finished ones are in `done/`). Original requirements: `docs/mvp-requirements.md`.
-- Update the docs in the same change as the code: `project-overview.md` and `api.md` for behavior, a new ADR for a decision, `GLOSSARY.md` for a new term.
+- Read `docs/project-overview.md` first: the current state (layout, data model, frontend behavior, tests, known gaps). Then, as needed: `docs/frontend.md` (what the browser side does), `docs/development.md` (setup, commands, pitfalls), `docs/api.md` (HTTP API), `docs/deployment.md` (production checklist), `docs/adr/` (decisions), `GLOSSARY.md` (terms), `docs/issues/` (change briefs; finished ones are in `done/`). Original requirements: `docs/mvp-requirements.md`.
+- Update the docs in the same change as the code: `project-overview.md`, `frontend.md` and `api.md` for behavior, a new ADR for a decision, `GLOSSARY.md` for a new term.
 
 ## Code conventions
 
