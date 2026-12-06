@@ -27,7 +27,7 @@ $files = array_unique([
 $api = false;
 $ui = false;
 foreach ($files as $file) {
-    if (preg_match('#^(docs/|\.agents/|[^/]+\.md$)#', $file)) {
+    if (preg_match('#(?:^docs/)|(?:^\.agents/)|(?:^[^/]+\.md$)#', $file)) {
         continue;                                   // documentation: nothing to run
     }
     if (str_starts_with($file, 'tests/Ui/')) {

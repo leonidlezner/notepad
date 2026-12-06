@@ -4,6 +4,7 @@ let statusTimer = null;
 let unreachable = false;
 
 export async function api(method, url, data) {
+  if (!/^\/api\/[\w/-]*$/.test(url)) throw new Error(`Refusing request to ${url}`);
   const options = { method, headers: { 'X-CSRF-Token': csrfToken } };
   if (data !== undefined) {
     options.headers['Content-Type'] = 'application/json';

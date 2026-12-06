@@ -90,5 +90,5 @@ el.tree.addEventListener('dragleave', (event) => {
 });
 el.tree.addEventListener('drop', (event) => {
   if (event.target.closest('.row')) return;
-  onDrop(event, null);
+  void onDrop(event, null);
 });
