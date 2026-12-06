@@ -4,3 +4,4 @@
 .DS_Store
 /backups/
 .sonar.env
+node_modules/
