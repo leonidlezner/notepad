@@ -65,7 +65,7 @@ final class ExpandedFoldersPersistUiTest extends SelectionUiTestCase
         $tab2->goto(self::$baseUrl . '/');
         $tab2->waitForSelector('#tree .row');
         $tab2->locator('#tree .row')->filter(['hasText' => 'F'])->waitFor();
-        usleep(300000);
+        usleep(self::DEBOUNCE_MS * 1000);
         $this->assertSame(0, $tab2->locator('#tree .row')->filter(['hasText' => 'Inside'])->count());
         $tab2->close();
     }
@@ -89,7 +89,7 @@ final class ExpandedFoldersPersistUiTest extends SelectionUiTestCase
         $this->login('bob', 'pw');
         $this->page->waitForSelector('#tree .row, #tree .empty-tree');
         $this->row('BobF')->waitFor();
-        $this->page->waitForTimeout(300);
+        $this->page->waitForTimeout(self::DEBOUNCE_MS);
         $this->assertSame(0, $this->row('AliceNote')->count());
         $this->assertSame(0, $this->row('AliceF')->count());
         $this->assertNull($this->storedExpanded($bob));

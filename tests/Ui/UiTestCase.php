@@ -24,6 +24,9 @@ use Playwright\PlaywrightFactory;
  */
 abstract class UiTestCase extends TestCase
 {
+    /** Debounce of the autosave and view-state saves; used only where no observable signal exists. */
+    protected const DEBOUNCE_MS = 300;
+
     protected static string $browserName = 'chromium';
 
     protected static PhpServer $server;
@@ -68,6 +71,18 @@ abstract class UiTestCase extends TestCase
       };
     })();
     JS;
+
+    /** Waits until the page has opened a dialog of the given type (confirm() is recorded asynchronously). */
+    protected function waitForDialog(string $type = 'confirm', int $timeoutMs = 5000): void
+    {
+        $deadline = microtime(true) + $timeoutMs / 1000;
+        while (!in_array($type, array_column($this->dialogs, 0), true)) {
+            if (microtime(true) >= $deadline) {
+                $this->fail("no $type dialog within $timeoutMs ms");
+            }
+            $this->page->evaluate('() => 1');
+        }
+    }
 
     public static function setUpBeforeClass(): void
     {

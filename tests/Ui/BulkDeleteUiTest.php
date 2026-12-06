@@ -51,7 +51,7 @@ final class BulkDeleteUiTest extends SelectionUiTestCase
         $this->ctrlClick('N2');
         $this->dialogAccept = false;
         $this->page->click('#btn-delete');
-        $this->page->waitForTimeout(300);
+        $this->waitForDialog();
         $this->assertSame(4, Note::count());
         $this->assertSame(2, Folder::count());
         $this->assertSame(1, $this->row('N1')->count());

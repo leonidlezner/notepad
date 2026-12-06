@@ -88,6 +88,7 @@ abstract class ExcalidrawUiTestCase extends BinUiTestCase
         );
     }
 
+    /** Excalidraw has no observable idle signal (lazy chunks, scene debounce); callers assert that nothing changed. */
     protected function settle(): void
     {
         $this->page->waitForTimeout(800);

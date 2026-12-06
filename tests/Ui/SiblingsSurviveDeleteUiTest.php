@@ -15,7 +15,7 @@ final class SiblingsSurviveDeleteUiTest extends SelectionUiTestCase
     {
         $this->page->click('#btn-delete');
         $this->page->waitForFunction('document.querySelector("#btn-delete").disabled === true');
-        $this->page->waitForTimeout(200);
+        $this->page->settle();
     }
 
     /** @return list<string> */

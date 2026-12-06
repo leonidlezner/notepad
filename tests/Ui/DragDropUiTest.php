@@ -80,7 +80,7 @@ final class DragDropUiTest extends SelectionUiTestCase
         $folder = Folder::create(owner: $this->user, name: 'Projects');
         $this->openApp();
         $this->row('Projects')->dragTo($this->row('Projects'));
-        $this->page->waitForTimeout(200);
+        $this->page->settle();
         $folder->refreshFromDb();
         $this->assertNull($folder->parentId);
     }
@@ -93,7 +93,7 @@ final class DragDropUiTest extends SelectionUiTestCase
         $this->row('Outer')->locator('.icon-chevron')->click();
         $this->row('Inner')->waitFor();
         $this->row('Outer')->dragTo($this->row('Inner'));
-        $this->page->waitForTimeout(200);
+        $this->page->settle();
         $outer->refreshFromDb();
         $inner->refreshFromDb();
         $this->assertNull($outer->parentId);
@@ -108,7 +108,7 @@ final class DragDropUiTest extends SelectionUiTestCase
         $this->row('Projects')->locator('.icon-chevron')->click();
         $this->row('Alpha')->waitFor();
         $this->row('Alpha')->dragTo($this->row('Projects'));
-        $this->page->waitForTimeout(200);
+        $this->page->settle();
         $note->refreshFromDb();
         $this->assertSame($folder->id, $note->folderId);
     }
@@ -143,7 +143,7 @@ final class DragDropUiTest extends SelectionUiTestCase
         $this->page->mouse()->down();
         [$tx, $ty] = $this->center($this->row('Inner')->boundingBox());
         $this->page->mouse()->move($tx, $ty, ['steps' => 10]);
-        $this->page->waitForTimeout(200);
+        $this->page->settle();
         try {
             $this->assertSame(0, $this->page->locator('#tree .row.drop-target')->count());
         } finally {

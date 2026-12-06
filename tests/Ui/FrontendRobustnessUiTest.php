@@ -63,7 +63,7 @@ final class FrontendRobustnessUiTest extends UiTestCase
         $this->dialogs = [];
         $this->page->reload();
         $this->page->waitForSelector('#tree .row');
-        $this->page->waitForTimeout(300);
+        $this->page->waitForTimeout(self::DEBOUNCE_MS);
         $this->assertNotContains('beforeunload', $this->dialogTypes());
     }
 
@@ -102,7 +102,7 @@ final class FrontendRobustnessUiTest extends UiTestCase
         $this->dialogs = [];
         $this->dialogAccept = false;
         $this->page->click('#logout-form button');
-        $this->page->waitForTimeout(300);
+        $this->waitForDialog();
         $this->assertContains('confirm', $this->dialogTypes());
     }
 }

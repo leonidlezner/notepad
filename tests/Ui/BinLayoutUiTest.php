@@ -61,7 +61,7 @@ final class BinLayoutUiTest extends BinUiTestCase
         $this->page->mouse()->down();
         $this->page->mouse()->move($x, $y + $dy, ['steps' => 8]);
         $this->page->mouse()->up();
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
     }
 
     private function focusDivider(): void
@@ -155,10 +155,10 @@ final class BinLayoutUiTest extends BinUiTestCase
         $start = $this->binHeight();
 
         $this->page->keyboard()->press('ArrowUp');
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
         $up = $this->binHeight();
         $this->page->keyboard()->press('ArrowDown');
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
         $down = $this->binHeight();
 
         $this->assertEqualsWithDelta(20.0, abs($up - $start), 1.0, 'one ArrowUp moves the divider 20px');

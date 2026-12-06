@@ -33,7 +33,7 @@ final class RestoreSelectionOnReloadUiTest extends SelectionUiTestCase
         $this->row('A')->click();
         $this->waitForEditor();
         $this->row('F')->click();
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
         $this->assertTrue($this->isSelected('F'));
 
         $this->reloadTree();
@@ -56,7 +56,7 @@ final class RestoreSelectionOnReloadUiTest extends SelectionUiTestCase
         $this->waitForEditor();
         $this->ctrlClick('F');
         $this->ctrlClick('B');
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
         $this->assertCount(3, $this->selectedNames());
         $open = $this->openTitle();
 
@@ -78,7 +78,7 @@ final class RestoreSelectionOnReloadUiTest extends SelectionUiTestCase
         $this->row('A')->click();
         $this->waitForEditor();
         $this->row('F')->click();
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
 
         $this->page->goto(self::$baseUrl . '/notes/' . $b->id . '/');
         $this->waitForEditor();
@@ -95,11 +95,11 @@ final class RestoreSelectionOnReloadUiTest extends SelectionUiTestCase
         Note::create(owner: $this->user, title: 'A', body: 'a');
         $this->openApp();
         $this->row('F')->click();
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
 
         $this->reloadTree();
         $this->row('F')->waitFor();
-        $this->page->waitForTimeout(200);
+        $this->page->waitForTimeout(self::DEBOUNCE_MS);
         $this->assertSame(['F'], $this->selectedNames());
         $this->assertTrue($this->page->locator('#editor')->isHidden());
     }
@@ -112,13 +112,13 @@ final class RestoreSelectionOnReloadUiTest extends SelectionUiTestCase
         $this->row('A')->click();
         $this->waitForEditor();
         $this->ctrlClick('F');
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
 
         $a->delete();
         $this->page->page->clearPageErrors();
         $this->reloadTree();
         $this->row('F')->waitFor();
-        $this->page->waitForTimeout(300);
+        $this->page->waitForTimeout(self::DEBOUNCE_MS);
         $this->assertSame([], $this->page->pageErrors());
         $this->assertSame(['F'], $this->selectedNames());
         $this->assertTrue($this->page->locator('#editor')->isHidden());
@@ -135,7 +135,7 @@ final class RestoreSelectionOnReloadUiTest extends SelectionUiTestCase
         $this->row('Inner')->locator('.icon-chevron')->click();
         $this->row('Deep')->click();
         $this->waitForEditor();
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
 
         $this->page->evaluate(
             'key => localStorage.setItem(key, "[]")',
@@ -155,7 +155,7 @@ final class RestoreSelectionOnReloadUiTest extends SelectionUiTestCase
         $this->row('A')->click();
         $this->waitForEditor();
         $this->row('F')->click();
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
 
         $this->reloadTree();
         $this->row('A')->waitFor();

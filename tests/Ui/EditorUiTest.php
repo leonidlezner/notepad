@@ -47,7 +47,7 @@ final class EditorUiTest extends UiTestCase
             '<img src=x onerror="window.xss=true"><script>window.xss=true</script>'
             . '<a href="javascript:window.xss=true">link</a>',
         );
-        $this->page->waitForTimeout(300);
+        $this->page->settle();
         $this->assertFalse($this->page->evaluate('() => window.xss'));
         $this->assertSame(0, $this->page->locator('#preview script')->count());
         $this->assertSame(0, $this->page->locator('#preview [onerror]')->count());

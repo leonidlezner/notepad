@@ -81,7 +81,7 @@ final class PaneDividerUiTest extends UiTestCase
         $this->page->mouse()->down();
         $this->page->mouse()->move($x, $cy, ['steps' => 8]);
         $this->page->mouse()->up();
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
     }
 
     private function focusDivider(): void
@@ -177,11 +177,11 @@ final class PaneDividerUiTest extends UiTestCase
         [$start] = $this->widths();
 
         $this->page->keyboard()->press('ArrowRight');
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
         [$grown] = $this->widths();
         $this->page->keyboard()->press('ArrowLeft');
         $this->page->keyboard()->press('ArrowLeft');
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
         [$shrunk] = $this->widths();
 
         $this->assertEqualsWithDelta($start + 20, $grown, 1.5, 'ArrowRight grows the editor by 20px');
@@ -197,7 +197,7 @@ final class PaneDividerUiTest extends UiTestCase
         [$x, $y] = $this->dividerBox();
 
         $this->page->mouse()->dblclick($x, $y);
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
 
         $this->assertEqualsWithDelta(0.5, $this->ratio(), 0.01, 'double-click resets to 50/50');
         $this->assertEqualsWithDelta(0.5, (float) $this->storedValue($this->splitKey()), 0.01);
@@ -226,7 +226,7 @@ final class PaneDividerUiTest extends UiTestCase
         $this->openSplit();
         $this->focusDivider();
         $this->page->keyboard()->press('ArrowLeft');
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
         $this->assertNotNull($this->storedValue($this->splitKey()), 'a key press must store the ratio');
         $this->assertEqualsWithDelta($this->ratio(), (float) $this->storedValue($this->splitKey()), 0.01);
     }
@@ -268,7 +268,7 @@ final class PaneDividerUiTest extends UiTestCase
         $ratio = $this->ratio();
 
         $this->setWidth(1000);
-        $this->page->waitForTimeout(300);
+        $this->page->settle();
 
         $this->assertEqualsWithDelta($ratio, $this->ratio(), 0.01, 'the split keeps its share, not its pixels');
     }
@@ -279,11 +279,11 @@ final class PaneDividerUiTest extends UiTestCase
         $this->assertTrue($this->dividerVisible(), 'visible in split view');
 
         $this->page->click('#btn-view-editor');
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
         $this->assertFalse($this->dividerVisible(), 'hidden in editor-only view');
 
         $this->page->click('#btn-view-preview');
-        $this->page->waitForTimeout(100);
+        $this->page->settle();
         $this->assertFalse($this->dividerVisible(), 'hidden in preview-only view');
     }
 
@@ -291,7 +291,7 @@ final class PaneDividerUiTest extends UiTestCase
     {
         $this->openSplit();
         $this->setWidth(600);
-        $this->page->waitForTimeout(300);
+        $this->page->settle();
         $this->assertFalse($this->dividerVisible(), 'hidden in the compact layout');
     }
 }
