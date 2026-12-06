@@ -1,0 +1,5 @@
+name: Notebook CodeQL config
+paths-ignore:
+  - public/static/notes/vendor
+  - tools/**/node_modules
+  - vendor
