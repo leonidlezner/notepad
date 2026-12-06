@@ -308,6 +308,163 @@ final class SelectionUiTest extends SelectionUiTestCase
         $this->assertSame([], $this->page->pageErrors());
     }
 
+    public function testTypingInBodyAfterEmptyClickReselectsOpenNote(): void
+    {
+        Folder::create(owner: $this->user, name: 'Projects');
+        Note::create(owner: $this->user, title: 'Alpha', body: 'a');
+        $this->openApp();
+        $this->row('Alpha')->click();
+        $this->page->waitForSelector('#editor:not([hidden])');
+        $this->clickEmptyTreeSpace();
+        $this->page->settle();
+        $this->page->click('#editor-host .cm-content');
+        $this->page->keyboard()->type('X');
+        $this->page->settle();
+        $this->assertSame(['Alpha'], $this->selectedNames(), 'First edit reselects the open note');
+        $this->assertFalse($this->page->locator('#btn-save')->isDisabled(), 'Save should be enabled after typing');
+        $this->assertFalse($this->page->locator('#btn-download')->isDisabled(), 'Download with the reselected note');
+        $this->assertFalse($this->page->locator('#btn-delete')->isDisabled(), 'Delete with the reselected note');
+        $this->assertTrue($this->page->locator('#btn-rename')->isDisabled(), 'Rename disabled for a selected note');
+    }
+
+    public function testSecondEditAfterReselectKeepsSingleSelection(): void
+    {
+        Folder::create(owner: $this->user, name: 'Projects');
+        Note::create(owner: $this->user, title: 'Alpha', body: 'a');
+        $this->openApp();
+        $this->row('Alpha')->click();
+        $this->page->waitForSelector('#editor:not([hidden])');
+        $this->clickEmptyTreeSpace();
+        $this->page->settle();
+        $this->page->click('#editor-host .cm-content');
+        $this->page->keyboard()->type('X');
+        $this->page->settle();
+        $this->page->keyboard()->type('Y');
+        $this->page->settle();
+        $this->assertSame(['Alpha'], $this->selectedNames());
+    }
+
+    public function testEditingAfterEmptyClickWithOtherSelectionKeepsSelection(): void
+    {
+        Note::create(owner: $this->user, title: 'Alpha', body: 'a');
+        Folder::create(owner: $this->user, name: 'Projects');
+        $this->openApp();
+        $this->row('Alpha')->click();
+        $this->page->waitForSelector('#editor:not([hidden])');
+        $this->clickEmptyTreeSpace();
+        $this->page->settle();
+        $this->ctrlClick('Projects');
+        $this->page->click('#editor-host .cm-content');
+        $this->page->keyboard()->type('X');
+        $this->page->settle();
+        $this->assertSame(['Projects'], $this->selectedNames(), 'Editing must not change an existing selection');
+    }
+
+    public function testFocusingEditorOrTitleAfterEmptyClickDoesNotReselect(): void
+    {
+        Note::create(owner: $this->user, title: 'Alpha', body: 'a');
+        $this->openApp();
+        $this->row('Alpha')->click();
+        $this->page->waitForSelector('#editor:not([hidden])');
+        $this->clickEmptyTreeSpace();
+        $this->page->settle();
+        $this->page->click('#editor-host .cm-content');
+        $this->page->settle();
+        $this->page->click('#title');
+        $this->page->settle();
+        $this->assertSame([], $this->selectedNames(), 'Focus alone must not reselect');
+        $this->assertTrue($this->page->locator('#btn-download')->isDisabled(), 'Download disabled without selection');
+    }
+
+    public function testEditingNoteInFolderExpandedAgainAfterEmptyClickShowsSelectedRow(): void
+    {
+        $folder = Folder::create(owner: $this->user, name: 'Projects');
+        Note::create(owner: $this->user, title: 'Inside', body: 'a', folder: $folder);
+        $this->openApp();
+        $this->row('Projects')->locator('.icon-chevron')->click();
+        $this->row('Inside')->waitFor();
+        $this->row('Inside')->click();
+        $this->page->waitForSelector('#editor:not([hidden])');
+        $this->row('Projects')->locator('.icon-chevron')->click();
+        $this->row('Inside')->waitFor(['state' => 'detached']);
+        $this->row('Projects')->locator('.icon-chevron')->click();
+        $this->row('Inside')->waitFor();
+        $this->clickEmptyTreeSpace();
+        $this->page->settle();
+        $this->page->click('#editor-host .cm-content');
+        $this->page->keyboard()->type('X');
+        $this->page->settle();
+        $this->assertTrue($this->isSelected('Inside'), 'Visible open note row is highlighted after reselect');
+        $this->assertSame(['Inside'], $this->selectedNames());
+    }
+
+    public function testOpeningBinnedNoteAfterEmptyClickNeverReselects(): void
+    {
+        Note::create(owner: $this->user, title: 'Alpha', body: 'a');
+        Note::create(owner: $this->user, title: 'Gone', body: 'Old body', deletedAt: '2026-01-01 00:00:00');
+        $this->openApp();
+        $this->row('Alpha')->click();
+        $this->page->waitForSelector('#editor:not([hidden])');
+        $this->clickEmptyTreeSpace();
+        $this->page->settle();
+        $this->page->locator('#bin-list .bin-row')->filter(['hasText' => 'Gone'])->locator('.label')->click();
+        $this->page->waitForFunction('document.getElementById("title").value === "Gone"');
+        $this->page->settle();
+        $this->assertSame([], $this->selectedNames(), 'Opening a binned note must not select anything');
+        $this->assertSame('false', $this->page->evaluate('() => document.querySelector("#editor-host .cm-content").getAttribute("contenteditable")'));
+    }
+
+    public function testCtrlSAfterEmptyClickSavesBodyEdit(): void
+    {
+        $note = Note::create(owner: $this->user, title: 'Alpha', body: 'a');
+        $this->openApp();
+        $this->row('Alpha')->click();
+        $this->page->waitForSelector('#editor:not([hidden])');
+        $this->clickEmptyTreeSpace();
+        $this->page->settle();
+        $this->page->click('#editor-host .cm-content');
+        $this->page->keyboard()->type('X');
+        $this->page->keyboard()->press(self::mod() . '+s');
+        $this->page->settle();
+        $note->refreshFromDb();
+        $this->assertStringContainsString('X', $note->body, 'Ctrl/Cmd+S should save after empty click');
+    }
+
+    public function testSaveButtonAfterEmptyClickSavesBodyEdit(): void
+    {
+        $note = Note::create(owner: $this->user, title: 'Alpha', body: 'a');
+        $this->openApp();
+        $this->row('Alpha')->click();
+        $this->page->waitForSelector('#editor:not([hidden])');
+        $this->clickEmptyTreeSpace();
+        $this->page->settle();
+        $this->page->click('#editor-host .cm-content');
+        $this->page->keyboard()->type('X');
+        $this->page->click('#btn-save');
+        $this->page->settle();
+        $note->refreshFromDb();
+        $this->assertStringContainsString('X', $note->body, 'Save button should save after empty click');
+    }
+
+    public function testEditingTitleAfterEmptyClickSavesTitle(): void
+    {
+        $note = Note::create(owner: $this->user, title: 'Alpha', body: 'a');
+        $this->openApp();
+        $this->row('Alpha')->click();
+        $this->page->waitForSelector('#editor:not([hidden])');
+        $this->clickEmptyTreeSpace();
+        $this->page->settle();
+        $this->page->fill('#title', 'Renamed');
+        $this->page->settle();
+        $this->assertSame(['Alpha'], $this->selectedNames(), 'Title edit reselects the open note');
+        $this->assertFalse($this->page->locator('#btn-download')->isDisabled(), 'Download with the reselected note');
+        $this->assertFalse($this->page->locator('#btn-save')->isDisabled(), 'Save should be enabled after title edit');
+        $this->page->click('#btn-save');
+        $this->page->settle();
+        $note->refreshFromDb();
+        $this->assertSame('Renamed', $note->title, 'Save button should save title after empty click');
+    }
+
     private function clickEmptyTreeSpace(): void
     {
         $box = $this->page->locator('#tree')->boundingBox();
