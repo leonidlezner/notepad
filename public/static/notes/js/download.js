@@ -1,5 +1,5 @@
 import { el, state } from './state.js';
-import { activeDownload } from './editor.js';
+import { activeDownload } from './type-host.js';
 
 // A title that already ends in a short extension (report.txt) is used as the file name.
 const HAS_EXTENSION = /[^.]\.[A-Za-z0-9]{1,5}$/;

@@ -1,9 +1,12 @@
-import { el, state, hooks } from './state.js';
+import { el, state } from './state.js';
 import { api, setStatus } from './api.js';
 import { draftIds, removeDraft } from './drafts.js';
 import { ancestorsOf, descendantFolderIds, targetFolderId } from './graph.js';
 import { selectOnly, clearSelection, topLevelItems } from './selection.js';
-import { isDirty, refreshControls, confirmDiscardChanges, flushDraft, openNote, closeEditor } from './editor.js';
+import { isDirty, confirmDiscardChanges, flushDraft } from './session.js';
+import { refreshControls } from './controls.js';
+import { openNote, closeEditor } from './documents.js';
+import { emitAsync } from './events.js';
 import { renderTree } from './tree.js';
 import { loadBin } from './bin.js';
 import { typeInfo } from './types/index.js';
@@ -53,7 +56,7 @@ export async function renameSelected() {
   }
   const folder = state.folders.find((f) => f.id === sel.id);
   if (!folder) {
-    await hooks.loadTree();
+    await emitAsync('tree:reload');
     return;
   }
   const name = (prompt('Folder name:', folder.name) || '').trim();
@@ -86,7 +89,7 @@ async function deleteSelection() {
   const result = await api('POST', '/api/delete/', { items: items.map(({ type, id }) => ({ type, id })) });
   if (!result.ok) {
     setStatus('Could not delete the selected items', true);
-    await hooks.loadTree();
+    await emitAsync('tree:reload');
     return;
   }
   removeNotesLocally([...noteIds]);
@@ -107,7 +110,7 @@ export async function deleteSelected() {
   if (sel.type === 'note') {
     const note = state.notes.find((n) => n.id === sel.id);
     if (!note) {
-      await hooks.loadTree();
+      await emitAsync('tree:reload');
       return;
     }
     if (!confirm(`Move the ${typeInfo(note.type).label} "${note.title}" to the bin?`)) return;
@@ -120,13 +123,13 @@ export async function deleteSelected() {
   } else {
     const folder = state.folders.find((f) => f.id === sel.id);
     if (!folder) {
-      await hooks.loadTree();
+      await emitAsync('tree:reload');
       return;
     }
     const info = await api('GET', `/api/folders/${sel.id}/`);
     if (!info.ok) {
       setStatus('Could not delete the folder', true);
-      await hooks.loadTree();
+      await emitAsync('tree:reload');
       return;
     }
     const { folder_count: subfolders, note_count: notes } = info.data;

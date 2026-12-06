@@ -1,8 +1,12 @@
-import { el, state, flags, hooks } from './state.js';
+import { el, state, flags } from './state.js';
 import { api, setStatus } from './api.js';
 import { draftIds, liveDraftIds, removeDraft, removeOrphanDrafts } from './drafts.js';
 import { clearSelection } from './selection.js';
-import { refreshControls, onEdit, save, flushDraft, openNote, cancelAutosave, confirmDiscardChanges, closeEditor, cancelPendingOpen } from './editor.js';
+import { onEdit, flushDraft, cancelAutosave, confirmDiscardChanges } from './session.js';
+import { refreshControls } from './controls.js';
+import { save } from './save.js';
+import { openNote, closeEditor, cancelPendingOpen } from './documents.js';
+import { on } from './events.js';
 import { downloadNote } from './download.js';
 import { renderTree } from './tree.js';
 import { noteIdFromPath } from './note-url.js';
@@ -31,9 +35,7 @@ async function loadTree() {
   else if (urlNoteId) await openNote(urlNoteId, 'replace');
 }
 
-hooks.renderTree = renderTree;
-hooks.loadTree = loadTree;
-hooks.refreshControls = refreshControls;
+on('tree:reload', loadTree);
 
 el.title.addEventListener('input', onEdit);
 el.save.addEventListener('click', () => save());

@@ -1,7 +1,9 @@
 // The bin: the lower part of the sidebar lists the top-level deleted items. Notes open read-only; items can be restored.
-import { el, state, hooks, binKey } from './state.js';
+import { el, state, binKey } from './state.js';
 import { api, setStatus } from './api.js';
-import { confirmDiscardChanges, openBinnedNote, openNote, closeEditor } from './editor.js';
+import { confirmDiscardChanges } from './session.js';
+import { openBinnedNote, openNote, closeEditor } from './documents.js';
+import { on, emit, emitAsync } from './events.js';
 import { ancestorsOf } from './graph.js';
 import { selectOnly } from './selection.js';
 import { makeIcon } from './icons.js';
@@ -101,10 +103,10 @@ export async function restore(type, id) {
   const result = await api('POST', '/api/bin/restore/', { type, id });
   if (!result.ok) {
     setStatus(result.status === 404 ? 'Item not found in the bin' : 'Could not restore', true);
-    await hooks.loadTree();
+    await emitAsync('tree:reload');
     return;
   }
-  await hooks.loadTree();
+  await emitAsync('tree:reload');
   if (openId && state.notes.some((n) => n.id === openId)) {
     state.current = null;
     await openNote(openId, 'replace');
@@ -114,7 +116,7 @@ export async function restore(type, id) {
       : (state.folders.find((f) => f.id === id) || {}).parent;
     if (parent) [parent, ...ancestorsOf(parent)].forEach((folderId) => state.expanded.add(folderId));
     selectOnly(type, id);
-    hooks.renderTree();
+    emit('tree:render');
   }
   setStatus('Restored');
 }
@@ -129,7 +131,7 @@ async function emptyBin() {
   }
   if (state.current && state.current.binned) {
     closeEditor();
-    hooks.renderTree();
+    emit('tree:render');
   }
   await loadBin();
   setStatus('Bin emptied');
@@ -142,7 +144,7 @@ function setHeight(height) {
 }
 
 export function initBin() {
-  hooks.renderBin = renderBin;
+  on('bin:render', renderBin);
   el.binToggle.addEventListener('click', () => {
     layout.collapsed = !layout.collapsed;
     saveLayout();

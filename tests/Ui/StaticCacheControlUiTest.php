@@ -12,7 +12,7 @@ final class StaticCacheControlUiTest extends UiTestCase
 {
     private const FILES = [
         '/static/notes/js/main.js',
-        '/static/notes/js/editor.js',
+        '/static/notes/js/documents.js',
         '/static/notes/style.css',
     ];
 

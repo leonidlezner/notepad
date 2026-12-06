@@ -7,7 +7,7 @@ namespace Notebook\Tests\Ui;
 use Playwright\Locator\LocatorInterface;
 
 /**
- * Opening notes quickly must not let an older response win (editor.js openNote / openBinnedNote,
+ * Opening notes quickly must not let an older response win (documents.js openNote / openBinnedNote,
  * main.js popstate). The last requested navigation wins; a late answer for an earlier request is ignored.
  *
  * Slow responses are simulated in the page: after the tree is loaded, window.fetch is wrapped so that
