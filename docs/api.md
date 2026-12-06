@@ -87,6 +87,15 @@ A binned note (also one inside a binned folder): `id`, `title`, `folder`, `body`
 ### `POST /api/bin/restore/`
 Body `{"type": "note" | "folder", "id": "<uuid>"}`. Restores a top-level bin entry with everything binned together with it. Answers `200 {"restored": {"folders": n, "notes": n}}`. The item goes back under its original parent if that is alive and the 64-level limit still holds, otherwise to the top level. `updated_at` never changes. 404 for live items, items inside another binned entry, missing or foreign ones; 400 for a bad `type` or `id`.
 
+## The Excalidraw library
+The user's library of reusable drawing shapes (one per user, owner-scoped like everything else). Both routes follow the usual check order (401, 403, 405, validation).
+
+### `GET /api/library/`
+`{"libraryItems": [...]}`: the stored items exactly as saved (`[]` when the user has none).
+
+### `PUT /api/library/`
+Body `{"libraryItems": [...]}` replaces the library and answers `200` with the same shape. `400` when the body is not a JSON object, `libraryItems` is not a list of at most 5000 items, or an item is not an object with a string `id` and a list `elements`. The server never looks at what the elements draw. The whole body is limited by the 2 MB request limit (`413`).
+
 ## Validation
 - Names, titles and bodies must be strings. A `parent`, `folder`, `target` or item id must be a valid UUID string.
 - Bulk requests take 1 to 1000 items; each item needs `type` `folder` or `note` and an `id`.

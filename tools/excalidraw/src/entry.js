@@ -1,6 +1,6 @@
-import { createElement } from 'react';
+import { createElement, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Excalidraw, MainMenu, getSceneVersion, restore } from '@excalidraw/excalidraw';
+import { Excalidraw, MainMenu, getSceneVersion, restore, useHandleLibrary } from '@excalidraw/excalidraw';
 import '../node_modules/@excalidraw/excalidraw/dist/prod/index.css';
 
 // New drawings and scenes without a background start with this canvas color (the dark theme redraws it dark).
@@ -33,8 +33,22 @@ function parse(text) {
   };
 }
 
+// Excalidraw plus the library handling: it reads a library that the library site returns in the page address
+// (#addLibrary=...), asks before adding it, and loads and saves the user's library through `adapter`.
+function App({ adapter, excalidrawAPI, children, ...props }) {
+  const [api, setApi] = useState(null);
+  useHandleLibrary({ excalidrawAPI: api, adapter });
+  return createElement(Excalidraw, {
+    ...props,
+    excalidrawAPI: (instance) => {
+      setApi(instance);
+      excalidrawAPI(instance);
+    },
+  }, children);
+}
+
 // Creates the editor in `container`. Resolves with a handle once Excalidraw is ready.
-function create(container, { onChange }) {
+function create(container, { onChange, library, returnUrl }) {
   return new Promise((resolve) => {
     const root = createRoot(container);
     let api = null;
@@ -56,8 +70,10 @@ function create(container, { onChange }) {
     };
 
     const render = () => root.render(createElement(
-      Excalidraw,
+      App,
       {
+        adapter: library,
+        libraryReturnUrl: returnUrl,
         excalidrawAPI: (instance) => {
           const first = !api;
           api = instance;
@@ -88,6 +104,7 @@ function create(container, { onChange }) {
     ));
 
     const handle = {
+      id: () => (api ? api.id : null),
       getValue: text,
       load(value) {
         scene = parse(value);
@@ -109,5 +126,12 @@ function create(container, { onChange }) {
     render();
   });
 }
+
+// When the library site returns an address Excalidraw refuses, it shows an error dialog and then rethrows; the user has
+// been told, so that rejection is marked as handled instead of reaching the console as an uncaught error.
+window.addEventListener('unhandledrejection', (event) => {
+  const message = event.reason && event.reason.message;
+  if (typeof message === 'string' && message.startsWith('Invalid or disallowed library URL')) event.preventDefault();
+});
 
 window.NotebookExcalidraw = { create };

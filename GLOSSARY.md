@@ -21,3 +21,4 @@
 - **Restore**: taking a bin entry back, with everything binned together with it, into its original parent (or the top level).
 - **Divider**: a thin draggable bar between two areas: bin | tree (horizontal), sidebar | note area and editor | preview (vertical). Keyboard resizable, double-click resets, sizes stored per user.
 - **Document type**: what a note row holds: `markdown` (text with an editor and a preview) or `excalidraw` (a drawing, edited with the vendored Excalidraw component). Stored in `notes.type`, fixed at creation, with one frontend module per type (`js/types/`). Not the item kind (`note` or `folder`) used by the bulk routes. See `docs/adr/0012-document-types.md`.
+- **Library (Excalidraw)**: the user's collection of reusable drawing shapes, shown in Excalidraw's library panel and stored on the server per user (`/api/library/`). Not related to the JavaScript libraries we vendor.

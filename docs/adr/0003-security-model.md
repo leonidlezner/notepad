@@ -15,7 +15,7 @@ The app is a private multi-user notebook. Users can only see their own data, acc
 - **Login throttling:** each attempt is recorded before the password is checked. More than 5 attempts per username and IP, or 20 per IP, in 15 minutes give 429. Names that break the username rule count under a hashed key.
 - **Proxies:** `X-Forwarded-Proto` and `X-Forwarded-For` are only believed when `TRUST_PROXY=1`.
 - **Output:** templates escape with `View::e()`. The Markdown preview goes through DOMPurify (with `<style>` forbidden). Tree labels use `textContent`.
-- **Headers:** `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, a CSP (`script-src 'self'`, inline styles allowed for CodeMirror), `Cache-Control: no-store`, and HSTS over HTTPS.
+- **Headers:** `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, a CSP (`script-src 'self'`, inline styles allowed for CodeMirror, `connect-src` only `'self'` and `https://libraries.excalidraw.com` for adding an Excalidraw library, ADR 0013), `Cache-Control: no-store`, and HSTS over HTTPS.
 - **Errors:** PHP errors are never shown to clients. A failed startup answers a plain 500 with the security headers. Requests over 2 MiB get 413.
 - **Accounts** are created on the command line only. There is no signup, web admin or password reset.
 

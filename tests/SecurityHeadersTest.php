@@ -11,7 +11,7 @@ use PHPUnit\Framework\TestCase;
 final class SecurityHeadersTest extends TestCase
 {
     private const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
-        . "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+        . "connect-src 'self' https://libraries.excalidraw.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 
     public function testAddsTheFourSecurityHeaders(): void
     {
