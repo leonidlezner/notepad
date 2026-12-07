@@ -285,6 +285,13 @@ main { position: relative; }
 .feed-text img { max-width: 100%; }
 .feed-preview { display: block; margin-top: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-code); color: inherit; text-decoration: none; }
 .feed-preview:hover .feed-preview-title { text-decoration: underline; }
+.feed-preview { padding: 0; overflow: hidden; }
+.feed-preview-image { display: block; width: 100%; max-height: 200px; aspect-ratio: 16 / 9; object-fit: cover; background: var(--surface-app); }
+.feed-preview-site, .feed-preview-title, .feed-preview-desc { margin: 0 10px; }
+.feed-preview-site { margin-top: 8px; }
+.feed-preview-desc { margin-bottom: 8px; }
+.feed-video { margin-top: 10px; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; background: var(--surface-code); }
+.feed-video iframe { display: block; width: 100%; height: 100%; border: 0; }
 .feed-preview-site { color: var(--text-muted); font-size: 12px; }
 .feed-preview-title { color: var(--link); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .feed-preview-desc { color: var(--text-muted); font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

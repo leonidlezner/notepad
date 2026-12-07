@@ -285,7 +285,7 @@ final class FeedLinkPreviewUiTest extends BinUiTestCase
         $this->assertSame(1, $this->cards());
     }
 
-    public function testPreviewWaitIsAbortedAfterAboutFourSeconds(): void
+    public function testPreviewWaitIsAbortedAfterAboutSevenSeconds(): void
     {
         Note::create(owner: $this->user, title: 'Ideas', body: '', type: 'feed');
         $this->openApp();
@@ -298,8 +298,8 @@ final class FeedLinkPreviewUiTest extends BinUiTestCase
         $elapsed = microtime(true) - $start;
 
         $this->assertTrue((bool) $this->page->evaluate('() => window.__previewAborted'), 'the client aborted the request');
-        $this->assertGreaterThanOrEqual(3.0, $elapsed, 'the post waited for the preview');
-        $this->assertLessThan(7.0, $elapsed, 'the post waited about 4 s at most');
+        $this->assertGreaterThanOrEqual(6.0, $elapsed, 'the post waited for the preview');
+        $this->assertLessThan(10.0, $elapsed, 'the post waited about 7 s at most');
         $this->assertSame(0, $this->cards());
     }
 
@@ -433,6 +433,107 @@ final class FeedLinkPreviewUiTest extends BinUiTestCase
         $this->assertSame(1, $this->entries());
         $this->assertSame(0, $this->cards());
         $this->assertSame([], $this->calls());
+    }
+
+    private const IMAGE_ID = '3f2c9a1e-7b4d-4e8a-9c2b-1d5e6f7a8b9c';
+
+    /** The image inside the first card, or null. */
+    private function cardImage(): ?array
+    {
+        return $this->page->evaluate(<<<'JS'
+        () => {
+          const card = document.querySelector('#feed-list .feed-preview');
+          const img = card?.querySelector('img');
+          if (!img) return null;
+          return {
+            first: card.firstElementChild === img,
+            className: img.className,
+            src: img.getAttribute('src'),
+            loading: img.getAttribute('loading'),
+            alt: img.getAttribute('alt'),
+            next: img.nextElementSibling?.className ?? null,
+            count: card.querySelectorAll('img').length,
+          };
+        }
+        JS);
+    }
+
+    private function imageCount(): int
+    {
+        return (int) $this->page->evaluate("() => document.querySelectorAll('#feed-list .feed-preview img').length");
+    }
+
+    public function testStoredImageIsTheFirstChildOfTheCard(): void
+    {
+        $this->seedFeed([['id' => 'p', 'text' => 'Read https://example.org/a', 'created_at' => '2026-01-01T10:00:00Z',
+            'preview' => ['url' => 'https://example.org/a', 'title' => 'With image', 'description' => 'd', 'site' => 'example.org', 'image' => self::IMAGE_ID]]]);
+        $this->openApp();
+        $this->openFeed();
+        $this->stub();
+
+        $this->page->waitForSelector('#feed-list .feed-preview');
+        $image = $this->cardImage();
+        $this->assertNotNull($image, 'the card has an image');
+        $this->assertTrue($image['first'], 'the image is the first child of the card');
+        $this->assertSame('feed-preview-image', $image['className']);
+        $this->assertSame('/api/link-preview/image/' . self::IMAGE_ID . '/', $image['src']);
+        $this->assertSame('lazy', $image['loading']);
+        $this->assertSame('', $image['alt']);
+        $this->assertSame('feed-preview-site', $image['next'], 'site, title and description follow the image');
+        $this->assertSame(1, $image['count']);
+        $this->assertSame([], $this->calls(), 'a stored preview is not fetched again');
+    }
+
+    public function testInvalidStoredImageValuesAreIgnored(): void
+    {
+        $entry = static fn (string $id, string $image): array => ['id' => $id, 'text' => "Read https://example.org/$id", 'created_at' => '2026-01-01T10:00:00Z',
+            'preview' => ['url' => "https://example.org/$id", 'title' => "Title $id", 'description' => '', 'site' => 'example.org', 'image' => $image]];
+        $this->seedFeed([
+            $entry('a', 'https://evil.example/x.png'),
+            $entry('b', 'javascript:alert(1)'),
+            $entry('c', '../../etc/passwd'),
+            $entry('d', 'not-a-uuid'),
+        ]);
+        $this->openApp();
+        $this->openFeed();
+        $this->stub();
+
+        $this->page->waitForSelector('#feed-list .feed-preview');
+        $this->assertSame(4, $this->cards(), 'the cards are still shown');
+        $this->assertSame(0, $this->imageCount(), 'no image for an invalid value');
+        $this->assertSame([], $this->calls());
+    }
+
+    public function testPostedPreviewKeepsTheImageIdInTheEntry(): void
+    {
+        $feed = Note::create(owner: $this->user, title: 'Ideas', body: '', type: 'feed');
+        $this->openApp();
+        $this->openFeed();
+        $this->stub(['title' => 'An article', 'description' => 'Short text', 'site' => 'example.org', 'image' => self::IMAGE_ID]);
+
+        $this->post('Read https://example.org/article');
+        $this->page->waitForSelector('#feed-list .feed-preview');
+        $this->assertSame('/api/link-preview/image/' . self::IMAGE_ID . '/', $this->cardImage()['src'] ?? null);
+        $this->saveFeed();
+
+        $stored = $this->storedEntries($feed)[0]['preview'];
+        $this->assertSame(['url', 'title', 'description', 'site', 'image'], array_keys($stored));
+        $this->assertSame(self::IMAGE_ID, $stored['image']);
+    }
+
+    public function testPostedPreviewDropsAnInvalidImageValue(): void
+    {
+        $feed = Note::create(owner: $this->user, title: 'Ideas', body: '', type: 'feed');
+        $this->openApp();
+        $this->openFeed();
+        $this->stub(['title' => 'An article', 'description' => '', 'site' => 'example.org', 'image' => 'https://evil.example/x.png']);
+
+        $this->post('Read https://example.org/article');
+        $this->page->waitForSelector('#feed-list .feed-preview');
+        $this->assertNull($this->cardImage(), 'no image shown');
+        $this->saveFeed();
+
+        $this->assertSame(['url', 'title', 'description', 'site'], array_keys($this->storedEntries($feed)[0]['preview']));
     }
 
     public function testStoredPreviewWithNonHttpUrlIsNotShown(): void

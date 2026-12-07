@@ -59,6 +59,6 @@ final class CurlTransport
         if ($ok === false && !$tooBig) {
             return null;
         }
-        return ['status' => $status, 'headers' => $headers, 'body' => substr($body, 0, $maxBytes)];
+        return ['status' => $status, 'headers' => $headers, 'body' => $body];
     }
 }

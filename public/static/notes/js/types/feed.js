@@ -2,9 +2,11 @@
 // { type: 'feed', version: 1, entries: [{ id, text, created_at }] }, newest first; no entries is stored as ''.
 import { api } from '../api.js';
 import { renderMarkdown } from '../markdown.js';
+import { youtubeId } from '../youtube.js';
 
 const MAX_LENGTH = 2000;
-const PREVIEW_WAIT_MS = 4000;
+const PREVIEW_WAIT_MS = 7000;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HTTP_URL = /^https?:\/\/\S+$/i;
 const COUNT_FROM = 200;
 
@@ -40,7 +42,9 @@ async function fetchPreview(url) {
     const data = result.ok ? result.data : null;
     if (!data || typeof data.title !== 'string' || data.title === '') return null;
     const text = (value, max) => (typeof value === 'string' ? value.slice(0, max) : '');
-    return { url, title: text(data.title, 200), description: text(data.description, 400), site: text(data.site, 200) };
+    const preview = { url, title: text(data.title, 200), description: text(data.description, 400), site: text(data.site, 200) };
+    if (typeof data.image === 'string' && UUID.test(data.image)) preview.image = data.image;
+    return preview;
   } finally {
     clearTimeout(timer);
   }
@@ -48,12 +52,35 @@ async function fetchPreview(url) {
 
 const validPreview = (p) => p && typeof p === 'object' && typeof p.url === 'string' && HTTP_URL.test(p.url) && typeof p.title === 'string' && p.title !== '';
 
+function videoPlayer(id) {
+  const box = document.createElement('div');
+  box.className = 'feed-video';
+  const frame = document.createElement('iframe');
+  frame.src = `https://www.youtube-nocookie.com/embed/${id}`;
+  frame.loading = 'lazy';
+  frame.referrerPolicy = 'strict-origin-when-cross-origin';
+  frame.setAttribute('allow', 'fullscreen; picture-in-picture');
+  frame.setAttribute('allowfullscreen', '');
+  frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
+  frame.title = 'YouTube video player';
+  box.appendChild(frame);
+  return box;
+}
+
 function previewCard(preview) {
   const card = document.createElement('a');
   card.className = 'feed-preview';
   card.href = preview.url;
   card.target = '_blank';
   card.rel = 'noopener noreferrer';
+  if (typeof preview.image === 'string' && UUID.test(preview.image)) {
+    const image = document.createElement('img');
+    image.className = 'feed-preview-image';
+    image.loading = 'lazy';
+    image.alt = '';
+    image.src = `/api/link-preview/image/${preview.image}/`;
+    card.appendChild(image);
+  }
   const parts = [['feed-preview-site', preview.site], ['feed-preview-title', preview.title], ['feed-preview-desc', preview.description]];
   for (const [className, value] of parts) {
     if (typeof value !== 'string' || value === '') continue;
@@ -175,7 +202,10 @@ export function createFeedType() {
         body.className = 'feed-text';
         body.append(...markdownNodes(entry.text).childNodes);
         item.insertBefore(body, foot);
-        if (validPreview(entry.preview)) item.insertBefore(previewCard(entry.preview), foot);
+        const link = firstLink(entry.text);
+        const video = link === null ? null : youtubeId(link);
+        if (video !== null) item.insertBefore(videoPlayer(video), foot);
+        else if (validPreview(entry.preview)) item.insertBefore(previewCard(entry.preview), foot);
         if (!readOnly) {
           foot.append(
             entryButton('feed-edit', 'Edit entry', '\u270e', () => startEdit(entry.id)),
@@ -217,8 +247,9 @@ export function createFeedType() {
       return;
     }
     const link = firstLink(value);
-    let preview = link !== null && entry.preview && entry.preview.url === link ? entry.preview : null;
-    if (link !== null && preview === null) {
+    const video = link !== null && youtubeId(link) !== null;
+    let preview = !video && link !== null && entry.preview && entry.preview.url === link ? entry.preview : null;
+    if (!video && link !== null && preview === null) {
       const mine = generation;
       const update = list.querySelector('.feed-update');
       const area = list.querySelector('.feed-edit-text');
@@ -251,7 +282,7 @@ export function createFeedType() {
     if (readOnly || busy || value === '') return;
     const link = firstLink(value);
     let preview = null;
-    if (link !== null) {
+    if (link !== null && youtubeId(link) === null) {
       const mine = generation;
       busy = true;
       post.textContent = 'Posting\u2026';

@@ -64,7 +64,7 @@ final class AuthController
         $this->app->sessions()->destroy($request->sessionCookie($this->app->trustProxy()));
         return (new Response(302, '', ['Location' => '/accounts/login/']))
             ->withHeader('Set-Cookie', Sessions::cookieHeader('', $this->app->isSecure($request), true))
-            ->withHeader('Clear-Site-Data', '"storage"');
+            ->withHeader('Clear-Site-Data', '"cache", "storage"');
     }
 
     /**

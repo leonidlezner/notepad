@@ -7,7 +7,7 @@ namespace Notebook;
 final class SecurityHeaders
 {
     private const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://libraries.excalidraw.com; "
-        . "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+        . "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; frame-src https://www.youtube-nocookie.com";
 
     public static function apply(Response $response, bool $secure = false): Response
     {
