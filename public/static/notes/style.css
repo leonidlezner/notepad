@@ -262,7 +262,7 @@ main { position: relative; }
 #btn-save.busy { cursor: progress; opacity: .7; }
 .type-content[data-type="feed"] { overflow-y: auto; align-items: flex-start; }
 #feed { width: 100%; max-width: 640px; margin: 0 auto; padding: 0 12px 24px; }
-#feed-composer { position: sticky; top: 0; z-index: 1; padding: 12px 0 8px; background: var(--surface-app); border-bottom: 1px solid var(--line); }
+#feed-composer { position: sticky; top: 0; z-index: 1; padding: 12px 0 8px; background: var(--surface-app); margin-bottom: 12px; }
 #feed-composer[hidden] { display: none; }
 #feed-text { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; padding: 8px; }
 #feed-bar { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 6px; }
