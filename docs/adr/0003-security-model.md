@@ -17,6 +17,7 @@ The app is a private multi-user notebook. Users can only see their own data, acc
 - **Output:** templates escape with `View::e()`. The Markdown preview goes through DOMPurify (with `<style>` forbidden). Tree labels use `textContent`.
 - **Headers:** `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, a CSP (`script-src 'self'`, inline styles allowed for CodeMirror, `connect-src` only `'self'` and `https://libraries.excalidraw.com` for adding an Excalidraw library, ADR 0013), `Cache-Control: no-store`, and HSTS over HTTPS.
 - **Errors:** PHP errors are never shown to clients. A failed startup answers a plain 500 with the security headers. Requests over 2 MiB get 413.
+- **Outbound requests:** only the link preview fetch (`POST /api/link-preview/`, ADR 0015). It accepts public addresses only, checks every redirect, pins the connection to the checked address, and is limited in time, size and rate (30 per user and minute).
 - **Accounts** are created on the command line only. There is no signup, web admin or password reset.
 
 ## Consequences

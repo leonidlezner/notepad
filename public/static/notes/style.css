@@ -111,23 +111,23 @@ main { flex: 1; display: flex; min-height: 0; }
 #editor-host .cm-editor.cm-focused { outline: none; }
 #editor-host .cm-scroller { font-family: ui-monospace, Menlo, Consolas, monospace; line-height: 1.5; }
 #preview { flex: 1; min-width: 0; overflow: auto; padding: 12px 18px; background: var(--surface-preview); }
-#preview pre, #preview code { background: var(--surface-code); border-radius: 3px; }
-#preview pre { padding: 8px 10px; overflow: auto; }
-#preview code { padding: 1px 4px; }
-#preview pre code { padding: 0; }
+#preview pre, .feed-text pre, #preview code, .feed-text code { background: var(--surface-code); border-radius: 3px; }
+#preview pre, .feed-text pre { padding: 8px 10px; overflow: auto; }
+#preview code, .feed-text code { padding: 1px 4px; }
+#preview pre code, .feed-text pre code { padding: 0; }
 /* Token colours (One Dark) for highlighted code in the preview; the classes come from @lezer/highlight's classHighlighter. */
-#preview .tok-keyword, #preview .tok-operator.tok-keyword { color: var(--tok-keyword); }
-#preview .tok-comment { color: var(--tok-comment); font-style: italic; }
-#preview .tok-string, #preview .tok-string2, #preview .tok-inserted { color: var(--tok-string); }
-#preview .tok-number, #preview .tok-atom, #preview .tok-bool, #preview .tok-literal { color: var(--tok-number); }
-#preview .tok-typeName, #preview .tok-className, #preview .tok-namespace { color: var(--tok-type); }
-#preview .tok-variableName, #preview .tok-propertyName, #preview .tok-labelName, #preview .tok-deleted { color: var(--tok-name); }
-#preview .tok-operator, #preview .tok-macroName { color: var(--tok-operator); }
-#preview .tok-url, #preview .tok-link { color: var(--tok-link); }
-#preview .tok-invalid { color: var(--tok-invalid); }
-#preview blockquote { margin-left: 0; padding-left: 12px; border-left: 3px solid var(--line-strong); color: var(--text-muted); }
-#preview a { color: var(--link); }
-#preview table { border-collapse: collapse; }
+#preview .tok-keyword, .feed-text .tok-keyword, #preview .tok-operator.tok-keyword, .feed-text .tok-operator.tok-keyword { color: var(--tok-keyword); }
+#preview .tok-comment, .feed-text .tok-comment { color: var(--tok-comment); font-style: italic; }
+#preview .tok-string, .feed-text .tok-string, #preview .tok-string2, .feed-text .tok-string2, #preview .tok-inserted, .feed-text .tok-inserted { color: var(--tok-string); }
+#preview .tok-number, .feed-text .tok-number, #preview .tok-atom, .feed-text .tok-atom, #preview .tok-bool, .feed-text .tok-bool, #preview .tok-literal, .feed-text .tok-literal { color: var(--tok-number); }
+#preview .tok-typeName, .feed-text .tok-typeName, #preview .tok-className, .feed-text .tok-className, #preview .tok-namespace, .feed-text .tok-namespace { color: var(--tok-type); }
+#preview .tok-variableName, .feed-text .tok-variableName, #preview .tok-propertyName, .feed-text .tok-propertyName, #preview .tok-labelName, .feed-text .tok-labelName, #preview .tok-deleted, .feed-text .tok-deleted { color: var(--tok-name); }
+#preview .tok-operator, .feed-text .tok-operator, #preview .tok-macroName, .feed-text .tok-macroName { color: var(--tok-operator); }
+#preview .tok-url, .feed-text .tok-url, #preview .tok-link, .feed-text .tok-link { color: var(--tok-link); }
+#preview .tok-invalid, .feed-text .tok-invalid { color: var(--tok-invalid); }
+#preview blockquote, .feed-text blockquote { margin-left: 0; padding-left: 12px; border-left: 3px solid var(--line-strong); color: var(--text-muted); }
+#preview a, .feed-text a { color: var(--link); }
+#preview table, .feed-text table { border-collapse: collapse; }
 #preview th, #preview td { border: 1px solid var(--line-soft); padding: 4px 8px; }
 button svg { display: block; }
 #toolbar button { display: inline-flex; align-items: center; justify-content: center; padding: 5px 7px; color: var(--text-icon); }
@@ -279,6 +279,14 @@ main { position: relative; }
 .feed-edit-text { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; line-height: 1.5; padding: 8px; }
 .feed-edit-count { color: var(--text-muted); }
 .feed-edit-count[hidden] { display: none; }
-.feed-text { line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.feed-text { line-height: 1.5; overflow-wrap: anywhere; }
+.feed-text > :first-child { margin-top: 0; }
+.feed-text > :last-child { margin-bottom: 0; }
+.feed-text img { max-width: 100%; }
+.feed-preview { display: block; margin-top: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-code); color: inherit; text-decoration: none; }
+.feed-preview:hover .feed-preview-title { text-decoration: underline; }
+.feed-preview-site { color: var(--text-muted); font-size: 12px; }
+.feed-preview-title { color: var(--link); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.feed-preview-desc { color: var(--text-muted); font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 #feed-empty { margin: 32px 0; text-align: center; color: var(--text-muted); }
 #feed-empty[hidden] { display: none; }

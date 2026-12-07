@@ -154,7 +154,7 @@ final class FeedUiTest extends BinUiTestCase
         $this->assertSame(['Second', 'First'], $this->feedTexts());
     }
 
-    public function testEntryTextIsPlainAndKeepsLineBreaks(): void
+    public function testEntryHtmlIsSanitizedAndNeverExecuted(): void
     {
         Note::create(owner: $this->user, title: 'Ideas', body: '', type: 'feed');
         $this->openApp();
@@ -162,10 +162,13 @@ final class FeedUiTest extends BinUiTestCase
 
         $this->post("<img src=x onerror=\"window.__pwned=1\"><b>bold</b>\nline two");
 
-        $this->assertSame(0, $this->page->locator('#feed-list .feed-text img')->count(), 'HTML is not injected');
-        $this->assertSame(0, $this->page->locator('#feed-list .feed-text b')->count());
-        $this->assertSame("<img src=x onerror=\"window.__pwned=1\"><b>bold</b>\nline two", $this->feedTexts()[0]);
+        $this->page->waitForFunction("document.querySelectorAll('#feed-list .feed-entry').length === 1");
+        $this->assertSame(0, $this->page->locator('#feed-list .feed-text [onerror]')->count(), 'event handler removed');
+        $this->assertSame('bold', trim($this->page->locator('#feed-list .feed-text b')->innerText()), 'allowed markup is rendered');
+        $this->assertStringContainsString('line two', $this->feedTexts()[0]);
+        $this->assertStringNotContainsString('onerror', $this->feedTexts()[0]);
         $this->assertNull($this->page->evaluate('() => window.__pwned ?? null'));
+        $this->assertSame([], $this->dialogs);
     }
 
     public function testEmptyHintOnlyWhenNoEntries(): void

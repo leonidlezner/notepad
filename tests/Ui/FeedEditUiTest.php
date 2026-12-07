@@ -338,7 +338,7 @@ final class FeedEditUiTest extends BinUiTestCase
         $this->assertSame(['Second', 'First'], $this->feedTexts());
     }
 
-    public function testEditedEntryTextStaysPlainText(): void
+    public function testEditedEntryHtmlIsSanitizedAndNeverExecuted(): void
     {
         $this->setupFeed();
         $this->startEdit(0);
@@ -347,10 +347,10 @@ final class FeedEditUiTest extends BinUiTestCase
         $this->page->click('#feed-list .feed-entry:first-child .feed-update');
 
         $this->page->waitForSelector('#feed-list .feed-entry:first-child .feed-text');
-        $this->assertSame(0, $this->page->locator('#feed-list .feed-text img')->count());
-        $this->assertSame(0, $this->page->locator('#feed-list .feed-text b')->count());
-        $this->assertSame("<img src=x onerror=\"window.__pwned=1\"><b>bold</b>", $this->feedTexts()[0]);
+        $this->assertSame(0, $this->page->locator('#feed-list .feed-text [onerror]')->count(), 'event handler removed');
+        $this->assertSame('bold', trim($this->page->locator('#feed-list .feed-text b')->innerText()));
         $this->assertNull($this->page->evaluate('() => window.__pwned ?? null'));
+        $this->assertSame([], $this->dialogs);
     }
 
     public function testOldEntriesWithoutUpdatedAtShowNoEditedMarker(): void

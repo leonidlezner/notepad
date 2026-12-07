@@ -96,6 +96,11 @@ The user's library of reusable drawing shapes (one per user, owner-scoped like e
 ### `PUT /api/library/`
 Body `{"libraryItems": [...]}` replaces the library and answers `200` with the same shape. `400` when the body is not a JSON object, `libraryItems` is not a list of at most 5000 items, or an item is not an object with a string `id` and a list `elements`. The server never looks at what the elements draw. The whole body is limited by the 2 MB request limit (`413`).
 
+## Link previews
+
+### `POST /api/link-preview/`
+Body `{"url": "https://example.org/page"}`. `url` must be an absolute `http` or `https` URL of at most 2048 characters, on port 80 or 443, without credentials, else `400` (before anything is fetched). Answers `200 {"title", "description", "site"}` as plain text (cut to 200, 400 and 200 characters). When the page cannot be fetched (private or unresolvable host, redirect to a forbidden target, timeout, error status, not HTML) all three are empty strings: a failed fetch is not an error. At most 30 requests per user and minute, then `429`. The rules are in ADR 0015.
+
 ## Validation
 - Names, titles and bodies must be strings. A `parent`, `folder`, `target` or item id must be a valid UUID string.
 - Bulk requests take 1 to 1000 items; each item needs `type` `folder` or `note` and an `id`.
