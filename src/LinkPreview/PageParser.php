@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Notebook\LinkPreview;
 
-/** Title, description and site name of an HTML page, as plain text. Tolerant of broken HTML (no DOM parser). */
+/** Title, description, site name and image URL of an HTML page (social tags only), as plain text. Tolerant of broken HTML (no DOM parser). */
 final class PageParser
 {
     private const MAX_TITLE = 200;
     private const MAX_DESCRIPTION = 400;
 
-    /** @return array{title: string, description: string, site: string} */
+    /** @return array{title: string, description: string, site: string, image: string} */
     public static function parse(string $html, string $pageUrl): array
     {
         $html = mb_check_encoding($html, 'UTF-8') ? $html : mb_convert_encoding($html, 'UTF-8', 'ISO-8859-1');
@@ -25,13 +25,15 @@ final class PageParser
                 }
             }
         }
-        $title = preg_match('/<title\b[^>]*>(.*?)(?:<\/title|<|$)/is', $html, $found) === 1 ? self::clean($found[1]) : '';
         $host = strtolower((string) parse_url($pageUrl, PHP_URL_HOST));
-        $title = ($meta['og:title'] ?? '') !== '' ? $meta['og:title'] : $title;
+        $twitterSite = ltrim($meta['twitter:site'] ?? '', '@');
+        $image = $meta['og:image'] ?? $meta['twitter:image'] ?? '';
+        $image = $image === '' ? '' : (LinkUrl::resolve($pageUrl, $image) ?? '');
         return [
-            'title' => mb_substr($title, 0, self::MAX_TITLE),
-            'description' => mb_substr($meta['og:description'] ?? $meta['description'] ?? '', 0, self::MAX_DESCRIPTION),
-            'site' => $meta['og:site_name'] ?? (str_starts_with($host, 'www.') ? substr($host, 4) : $host),
+            'title' => mb_substr($meta['og:title'] ?? $meta['twitter:title'] ?? '', 0, self::MAX_TITLE),
+            'description' => mb_substr($meta['og:description'] ?? $meta['twitter:description'] ?? $meta['description'] ?? '', 0, self::MAX_DESCRIPTION),
+            'site' => $meta['og:site_name'] ?? ($twitterSite !== '' ? $twitterSite : (str_starts_with($host, 'www.') ? substr($host, 4) : $host)),
+            'image' => LinkUrl::parse($image) === null ? '' : $image,
         ];
     }
 

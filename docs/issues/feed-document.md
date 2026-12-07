@@ -216,6 +216,91 @@ Same card at full width, title on one line with ellipsis, description at most 2 
 ### 14. Binned feed
 Entries and cards are shown as in wireframe 9 (read-only, no pencil, no delete). Links still open in a new tab.
 
+## Social cards with image and YouTube player (wireframes for review, no code yet)
+
+Decisions (ADR 0015 will be extended):
+- **When a card appears:** only when the page has Open Graph or Twitter tags with a title (`og:title` or `twitter:title`). A plain `<title>` is no longer enough. Cards already stored stay as they are.
+- **Tag order:** title: `og:title`, `twitter:title`. Description: `og:description`, `twitter:description`, meta description. Site: `og:site_name`, `twitter:site` (without `@`), the host. Image: `og:image`, `twitter:image` (relative URLs resolved against the page URL).
+- **Image:** downloaded by the server with the same rules as the page (public addresses, pinned connection, redirects re-checked, ports 80 and 443), JPEG, PNG, GIF (first frame) or WebP only (no SVG), at most 2 MB and 4096 x 4096 px, re-encoded with GD to a JPEG of at most 640 px wide (metadata stripped, transparency flattened onto the card colour). Stored in the table `link_preview_images` (owner-scoped, in the database so backups include it), served from `GET /api/link-preview/image/<id>/` (404 for other users, `image/jpeg`, `nosniff`, long private cache). The entry stores `preview.image` (the id). `img-src 'self'` is enough, the CSP does not loosen for images.
+- **Timing:** page and image share one 6 s deadline in the same `POST /api/link-preview/` request; the browser aborts after 7 s. The image is best-effort: no image on failure, the card is still posted.
+- **Cleanup:** images older than 7 days that appear in none of the owner's notes (bin included) are deleted on the owner's next link-preview request. Quota: 500 images per user; beyond it cards have no image.
+- **YouTube:** when the first link is `youtube.com/watch?v=ID`, `youtu.be/ID`, `youtube.com/shorts/ID` or `youtube.com/embed/ID` (also `www.`, `m.`, `music.`; ID = 11 characters of letters, digits, `-`, `_`; start times ignored), the entry shows a player iframe instead of a card and nothing is fetched. The iframe is `https://www.youtube-nocookie.com/embed/ID`, `loading="lazy"`, 16:9, `referrerpolicy="strict-origin-when-cross-origin"`, `allow="fullscreen; picture-in-picture"`, `sandbox="allow-scripts allow-same-origin allow-presentation"`. Only the first link counts. The CSP gets `frame-src https://www.youtube-nocookie.com`.
+
+### 15. Card with image (desktop)
+```
++-----------------------------------------------+
+|  Read **this** article first:                 |
+|  https://example.org/article                  |
+|                                               |
+|  +-----------------------------------------+  |
+|  |                                         |  |
+|  |            [ image, 16:9, cover ]       |  |   <- max ~200 px high, lazy, alt=""
+|  |                                         |  |
+|  +-----------------------------------------+  |
+|  | example.org                             |  |
+|  | An interesting article title            |  |
+|  | A short description of the page that    |  |
+|  | may run over two lines and is cut ...   |  |
+|  +-----------------------------------------+  |
+|                                               |
+|  Today 14:32                        [✎]  [×]  |
++-----------------------------------------------+
+```
+The whole card, image included, is one link (new tab). Without an image (none in the tags, download failed, too big, wrong type, quota) the card looks as in wireframe 9.
+
+### 16. Page without Open Graph or Twitter tags
+```
++-----------------------------------------------+
+|  See https://plain.example/page               |
+|                                               |
+|  Today 09:10                        [✎]  [×]  |
++-----------------------------------------------+
+```
+No card: the link is only a normal link in the text.
+
+### 17. YouTube link: player instead of card
+```
++-----------------------------------------------+
+|  Great talk: https://youtu.be/dQw4w9WgXcQ     |
+|                                               |
+|  +-----------------------------------------+  |
+|  |                                         |  |
+|  |   [ YouTube player iframe, 16:9 ]       |  |   <- loads when scrolled into view
+|  |              (  ▶  )                    |  |
+|  |                                         |  |
+|  +-----------------------------------------+  |
+|                                               |
+|  Today 14:32                        [✎]  [×]  |
++-----------------------------------------------+
+```
+Posting is instant (no wait, no request). The player is built when the entry renders, from the first link in the text: editing the link changes or removes the player, nothing is stored for it.
+
+### 18. YouTube is not the first link
+```
+|  See https://example.org/a and https://youtu.be/dQw4w9WgXcQ  |
+|  +-----------------------------------------+                 |
+|  | (card for example.org/a, if it has tags)|                 |
+|  +-----------------------------------------+                 |
+```
+Only the first link is looked at, so there is no player here.
+
+### 19. Compact (phone)
+```
++-------------------------------+
+| Great talk: https://youtu.be/ |
+| dQw4w9WgXcQ                   |
+| +---------------------------+ |
+| |  [ player, 16:9, full     | |
+| |    width of the card ]    | |
+| +---------------------------+ |
+| Today 14:32          [✎] [×]  |
++-------------------------------+
+```
+The card with an image is the same on a phone: image 16:9 at full width, then the three text lines.
+
+### 20. Editing and binned feeds
+Editing: the player or card is hidden while the textarea is shown, as in wireframe 12. A binned feed shows cards and players read-only (the player works, links open in a new tab).
+
 ## Open questions for the Markdown and preview UI
 1. Show the card only for the first link as drawn, even when the first link is an image link or a mailto? (Only `http(s)` counts; others have no card.)
 2. Should the card have a small "×" to remove the preview from one entry? Not drawn (not in scope).

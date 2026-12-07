@@ -303,11 +303,197 @@ final class PageFetcherTest extends TestCase
         $this->assertSame(512 * 1024, $this->calls[0][1]['maxBytes']);
     }
 
-    public function testTimeoutIsFourSeconds(): void
+    public function testTimeoutIsSixSeconds(): void
     {
         $this->fetcher($this->always(self::HTML))->fetch('https://example.com/');
 
-        $this->assertEqualsWithDelta(4.0, $this->calls[0][1]['timeout'], 0.0001);
+        $this->assertEqualsWithDelta(6.0, $this->calls[0][1]['timeout'], 0.0001);
+    }
+
+    public function testDeadlineGivesTheFirstHopTheTimeLeft(): void
+    {
+        $this->fetcher($this->always(self::HTML))->fetch('https://example.com/', microtime(true) + 2.0);
+
+        $this->assertEqualsWithDelta(2.0, $this->calls[0][1]['timeout'], 0.1);
+    }
+
+    public function testPassedDeadlineMakesNoRequest(): void
+    {
+        $result = $this->fetcher($this->always(self::HTML))->fetch('https://example.com/', microtime(true) - 1.0);
+
+        $this->assertNull($result);
+        $this->assertCount(0, $this->calls);
+    }
+
+    public function testLaterHopsGetOnlyTheTimeLeftOfTheDeadline(): void
+    {
+        $respond = function (string $url, array $options): ?array {
+            if ($url === 'https://example.com/start') {
+                usleep(500000);
+                return $this->redirect('https://example.com/final');
+            }
+            return self::HTML;
+        };
+
+        $result = $this->fetcher($respond)->fetch('https://example.com/start', microtime(true) + 2.0);
+
+        $this->assertIsArray($result);
+        $this->assertCount(2, $this->calls);
+        $this->assertLessThan(1.6, $this->calls[1][1]['timeout'], 'the second hop gets the time left (about 1.5 s)');
+        $this->assertGreaterThan(0.5, $this->calls[1][1]['timeout']);
+    }
+
+    public function testDeadlineExpiringBetweenHopsMakesNoFurtherRequest(): void
+    {
+        $respond = function (string $url, array $options): ?array {
+            if ($url === 'https://example.com/start') {
+                usleep(400000);
+                return $this->redirect('https://example.com/final');
+            }
+            return self::HTML;
+        };
+
+        $result = $this->fetcher($respond)->fetch('https://example.com/start', microtime(true) + 0.3);
+
+        $this->assertNull($result);
+        $this->assertCount(1, $this->calls, 'no request is made once the deadline has passed');
+    }
+
+    public function testDeadlineIsNotForwardedToTheTransport(): void
+    {
+        $this->fetcher($this->always(self::HTML))->fetch('https://example.com/', microtime(true) + 3.0);
+
+        $this->assertArrayNotHasKey('deadline', $this->calls[0][1]);
+    }
+
+    /** @var array{status: int, headers: array<string, string>, body: string} a PNG-typed answer for image tests */
+    private const IMAGE = ['status' => 200, 'headers' => ['content-type' => 'image/png'], 'body' => 'IMAGEBYTES'];
+
+    /** @return iterable<string, array{0: string}> */
+    public static function imageTypes(): iterable
+    {
+        yield 'jpeg' => ['image/jpeg'];
+        yield 'png' => ['image/png'];
+        yield 'gif' => ['image/gif'];
+        yield 'webp' => ['image/webp'];
+        yield 'upper case with parameters' => ['Image/JPEG; x=1'];
+    }
+
+    #[DataProvider('imageTypes')]
+    public function testFetchImageReturnsTheRawBytesOfAllowedTypes(string $type): void
+    {
+        $answer = ['status' => 200, 'headers' => ['content-type' => $type], 'body' => "\x89PNG-ish bytes"];
+
+        $bytes = $this->fetcher($this->always($answer))->fetchImage('https://example.com/a.img');
+
+        $this->assertSame("\x89PNG-ish bytes", $bytes);
+    }
+
+    /** @return iterable<string, array{0: string}> */
+    public static function imageRefusedTypes(): iterable
+    {
+        yield 'svg' => ['image/svg+xml'];
+        yield 'html' => ['text/html'];
+        yield 'missing' => [''];
+        yield 'octet-stream' => ['application/octet-stream'];
+        yield 'avif' => ['image/avif'];
+    }
+
+    #[DataProvider('imageRefusedTypes')]
+    public function testFetchImageRefusesOtherContentTypes(string $type): void
+    {
+        $answer = ['status' => 200, 'headers' => $type === '' ? [] : ['content-type' => $type], 'body' => '<svg></svg>'];
+
+        $this->assertNull($this->fetcher($this->always($answer))->fetchImage('https://example.com/a.svg'));
+    }
+
+    public function testFetchImageAsksTheTransportForTwoMegabytesAndSixSeconds(): void
+    {
+        $this->fetcher($this->always(self::IMAGE))->fetchImage('https://example.com/a.png');
+
+        $this->assertSame(2 * 1024 * 1024, $this->calls[0][1]['maxBytes']);
+        $this->assertEqualsWithDelta(6.0, $this->calls[0][1]['timeout'], 0.0001);
+    }
+
+    public function testFetchImageRefusesABodyLargerThanTwoMegabytes(): void
+    {
+        $answer = ['status' => 200, 'headers' => ['content-type' => 'image/png'], 'body' => str_repeat('a', 2 * 1024 * 1024 + 1)];
+
+        $this->assertNull($this->fetcher($this->always($answer))->fetchImage('https://example.com/big.png'));
+    }
+
+    public function testFetchImageRefusesNonPublicHostsBeforeRequesting(): void
+    {
+        $result = $this->fetcher($this->always(self::IMAGE), ['cdn.example.com' => ['10.0.0.8']])->fetchImage('https://cdn.example.com/a.png');
+
+        $this->assertNull($result);
+        $this->assertCount(0, $this->calls);
+    }
+
+    public function testFetchImageRefusesIpLiteralsOfNonPublicAddresses(): void
+    {
+        $this->assertNull($this->fetcher($this->always(self::IMAGE))->fetchImage('http://127.0.0.1/a.png'));
+        $this->assertNull($this->fetcher($this->always(self::IMAGE))->fetchImage('http://[::1]/a.png'));
+        $this->assertCount(0, $this->calls);
+    }
+
+    public function testFetchImageRefusesOtherSchemesAndPorts(): void
+    {
+        $this->assertNull($this->fetcher($this->always(self::IMAGE))->fetchImage('file:///etc/passwd'));
+        $this->assertNull($this->fetcher($this->always(self::IMAGE))->fetchImage('https://example.com:8443/a.png'));
+        $this->assertCount(0, $this->calls);
+    }
+
+    public function testFetchImageChecksEveryRedirectHop(): void
+    {
+        $respond = $this->byUrl([
+            'https://example.com/a.png' => $this->redirect('http://10.0.0.1/a.png'),
+            'http://10.0.0.1/a.png' => self::IMAGE,
+        ]);
+
+        $this->assertNull($this->fetcher($respond)->fetchImage('https://example.com/a.png'));
+        $this->assertSame(['https://example.com/a.png'], array_column($this->calls, 0), 'the private hop is never requested');
+    }
+
+    public function testFetchImageFollowsARedirectToAPublicHost(): void
+    {
+        $respond = $this->byUrl([
+            'https://example.com/a.png' => $this->redirect('https://cdn.example.net/real.png'),
+            'https://cdn.example.net/real.png' => self::IMAGE,
+        ]);
+
+        $this->assertSame('IMAGEBYTES', $this->fetcher($respond)->fetchImage('https://example.com/a.png'));
+    }
+
+    public function testFetchImageErrorStatusIsAFailure(): void
+    {
+        $answer = ['status' => 404, 'headers' => ['content-type' => 'image/png'], 'body' => ''];
+
+        $this->assertNull($this->fetcher($this->always($answer))->fetchImage('https://example.com/gone.png'));
+    }
+
+    public function testFetchImageTransportFailureIsAFailure(): void
+    {
+        $this->assertNull($this->fetcher($this->always(null))->fetchImage('https://example.com/a.png'));
+    }
+
+    public function testFetchImageSendsNoCookiesOrAuthorization(): void
+    {
+        $this->fetcher($this->always(self::IMAGE))->fetchImage('https://example.com/a.png');
+
+        $names = array_map('strtolower', array_keys($this->calls[0][1]['headers'] ?? []));
+        $this->assertNotContains('cookie', $names);
+        $this->assertNotContains('authorization', $names);
+        $this->assertFalse(isset($this->calls[0][1]['cookies']));
+    }
+
+    public function testFetchImageHonoursADeadline(): void
+    {
+        $this->assertNull($this->fetcher($this->always(self::IMAGE))->fetchImage('https://example.com/a.png', microtime(true) - 1.0));
+        $this->assertCount(0, $this->calls);
+
+        $this->fetcher($this->always(self::IMAGE))->fetchImage('https://example.com/a.png', microtime(true) + 2.0);
+        $this->assertEqualsWithDelta(2.0, $this->calls[0][1]['timeout'], 0.1);
     }
 
     public function testNoCookiesOrAuthorizationAreSent(): void

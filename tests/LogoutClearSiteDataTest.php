@@ -17,7 +17,7 @@ final class LogoutClearSiteDataTest extends AppTestCase
         ], $cookie));
 
         $this->assertSame(302, $response->status());
-        $this->assertSame('"storage"', $response->header('Clear-Site-Data'));
+        $this->assertSame('"cache", "storage"', $response->header('Clear-Site-Data'));
     }
 
     public function testRejectedLogoutDoesNotSendClearSiteData(): void

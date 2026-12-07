@@ -99,7 +99,10 @@ Body `{"libraryItems": [...]}` replaces the library and answers `200` with the s
 ## Link previews
 
 ### `POST /api/link-preview/`
-Body `{"url": "https://example.org/page"}`. `url` must be an absolute `http` or `https` URL of at most 2048 characters, on port 80 or 443, without credentials, else `400` (before anything is fetched). Answers `200 {"title", "description", "site"}` as plain text (cut to 200, 400 and 200 characters). When the page cannot be fetched (private or unresolvable host, redirect to a forbidden target, timeout, error status, not HTML) all three are empty strings: a failed fetch is not an error. At most 30 requests per user and minute, then `429`. The rules are in ADR 0015.
+Body `{"url": "https://example.org/page"}`. `url` must be an absolute `http` or `https` URL of at most 2048 characters, on port 80 or 443, without credentials, else `400` (before anything is fetched). Answers `200 {"title", "description", "site", "image"}` as plain text (cut to 200, 400 and 200 characters). The page needs a title from `og:title` or `twitter:title`, else all four are empty. `image` is the id of the picture downloaded from `og:image` or `twitter:image` (empty when there is none or it failed). When the page cannot be fetched (private or unresolvable host, redirect to a forbidden target, timeout, error status, not HTML) all three are empty strings: a failed fetch is not an error. At most 30 requests per user and minute, then `429`. The rules are in ADR 0015.
+
+### `GET /api/link-preview/image/<id>/`
+The stored preview image of the signed-in user: `200` with a JPEG (a 16:9 JPEG of at most 640 px and 200 KB, `Content-Type: image/jpeg`, `Cache-Control: private, max-age=31536000, immutable`). `404` for a missing id, an invalid id or another user's image; `405` for other methods.
 
 ## Validation
 - Names, titles and bodies must be strings. A `parent`, `folder`, `target` or item id must be a valid UUID string.
