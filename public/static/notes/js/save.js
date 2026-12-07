@@ -1,5 +1,5 @@
 // Saving the open document, with the conflict dialog.
-import { el, state } from './state.js';
+import { el, state, flags } from './state.js';
 import { api, setStatus } from './api.js';
 import { content } from './type-host.js';
 import { isDirty, flushDraft } from './session.js';
@@ -8,10 +8,18 @@ import { emit } from './events.js';
 
 export async function save(force = false) {
   const c = state.current;
-  if (!c || (!force && !isDirty())) return;
+  if (!c || flags.saving || (!force && !isDirty())) return;
   flushDraft();
   const sent = { title: el.title.value, body: content() };
-  const result = await api('PUT', `/api/notes/${c.id}/`, { ...sent, updated_at: c.loadedAt, force });
+  flags.saving = true;
+  refreshControls();
+  let result;
+  try {
+    result = await api('PUT', `/api/notes/${c.id}/`, { ...sent, updated_at: c.loadedAt, force });
+  } finally {
+    flags.saving = false;
+    refreshControls();
+  }
   if (state.current !== c) return;
 
   if (result.status === 409) {
