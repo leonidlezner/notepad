@@ -182,6 +182,24 @@ final class FeedUiTest extends BinUiTestCase
         $this->assertFalse($this->visible('#feed-empty'));
     }
 
+    public function testDateIsBelowTheText(): void
+    {
+        Note::create(owner: $this->user, title: 'Ideas', body: self::FEED_JSON, type: 'feed');
+        $this->openApp();
+        $this->openFeed('Ideas');
+
+        $below = $this->page->evaluate(<<<'JS'
+        () => {
+          const entry = document.querySelector('#feed-list .feed-entry');
+          const text = entry.querySelector('.feed-text').getBoundingClientRect();
+          const time = entry.querySelector('.feed-time').getBoundingClientRect();
+          const del = entry.querySelector('.feed-delete').getBoundingClientRect();
+          return time.top >= text.bottom && del.top >= text.bottom;
+        }
+        JS);
+        $this->assertTrue((bool) $below, 'date and delete button are below the entry text');
+    }
+
     public function testEntryShowsTimeAndText(): void
     {
         Note::create(owner: $this->user, title: 'Ideas', body: self::FEED_JSON, type: 'feed');

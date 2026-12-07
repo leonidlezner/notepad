@@ -43,12 +43,12 @@ export function createFeedType() {
     for (const entry of entries) {
       const item = document.createElement('li');
       item.className = 'feed-entry';
-      const head = document.createElement('div');
-      head.className = 'feed-head';
+      const foot = document.createElement('div');
+      foot.className = 'feed-foot';
       const time = document.createElement('span');
       time.className = 'feed-time';
       time.textContent = formatTime(entry.created_at);
-      head.appendChild(time);
+      foot.appendChild(time);
       if (!readOnly) {
         const del = document.createElement('button');
         del.type = 'button';
@@ -57,12 +57,12 @@ export function createFeedType() {
         del.title = 'Delete entry';
         del.textContent = '\u00d7';
         del.addEventListener('click', () => removeEntry(entry.id));
-        head.appendChild(del);
+        foot.appendChild(del);
       }
       const body = document.createElement('div');
       body.className = 'feed-text';
       body.textContent = entry.text;
-      item.append(head, body);
+      item.append(body, foot);
       list.appendChild(item);
     }
     empty.hidden = entries.length > 0;

@@ -28,18 +28,23 @@ A third document type, the **Feed** (ADR 0014): a composer on top, a list of ent
 |                  |   +-----------------------------------------------------------+   |
 |                  |   1,980 left                         Ctrl+Enter     [  Post  ]    |
 |                  |  ---------------------------------------------------------------  |
-|                  |   Today 14:32                                              [🗑]   |
-|                  |   Try the new editor layout on a tablet.                          |
-|                  |  ---------------------------------------------------------------  |
-|                  |   Today 09:10                                              [🗑]   |
-|                  |   Idea: weekly review note.                                       |
-|                  |   Second line of the same entry.                                  |
-|                  |  ---------------------------------------------------------------  |
-|                  |   Yesterday 18:05                                          [🗑]   |
-|                  |   Buy coffee.                                                     |
+|                  |   +-----------------------------------------------+   |
+|                  |   |  Try the new editor layout on a tablet.      |   |
+|                  |   |                                               |   |
+|                  |   |  Today 14:32                            [🗑]  |   |
+|                  |   +-----------------------------------------------+   |
+|                  |                                                       |
+|                  |   +-----------------------------------------------+   |
+|                  |   |  Idea: weekly review note.                    |   |
+|                  |   |  Second line of the same entry.               |   |
+|                  |   |                                               |   |
+|                  |   |  Today 09:10                            [🗑]  |   |
+|                  |   +-----------------------------------------------+   |
+|                  |                                                       |
 |  ---- Bin (0) -- |                                                                   |
 +------------------+-------------------------------------------------------------------+
 ```
+- Entries are cards (16 px padding, 16 px between cards). The date and the delete button are in a footer row below the text.
 - The feed column is centered, max width about 640 px. The composer stays on top; the list scrolls under it.
 - Counter shows remaining characters, only when under 200 left (otherwise hidden). Post is disabled while the text is empty.
 - `•` in the tree = unsaved (posting made the feed dirty). Save is in the toolbar as usual.
@@ -76,12 +81,18 @@ The entry is removed from the list and the feed becomes dirty; it is gone for go
 | |                           | |
 | +---------------------------+ |
 |                   [  Post  ]  |
-| ----------------------------- |
-| Today 14:32              [🗑] |
-| Try the new editor layout...  |
-| ----------------------------- |
-| Today 09:10              [🗑] |
-| Idea: weekly review note.     |
+| +---------------------------+ |
+| | Try the new editor        | |
+| | layout on a tablet.       | |
+| |                           | |
+| | Today 14:32          [🗑] | |
+| +---------------------------+ |
+|                               |
+| +---------------------------+ |
+| | Idea: weekly review note. | |
+| |                           | |
+| | Today 09:10          [🗑] | |
+| +---------------------------+ |
 +-------------------------------+
 ```
 Sidebar is the existing overlay. The feed uses the full width with 12 px padding. The delete button is always visible (no hover on touch). Ctrl+Enter hint hidden.

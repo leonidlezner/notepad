@@ -37,7 +37,7 @@ What the browser side does today (`public/static/notes/js/`). See `project-overv
 
 ## Feeds
 
-`types/feed.js` (ADR 0014): `#feed` holds the composer (`#feed-text`, at most 2,000 characters, `#feed-post`, `#feed-count` showing the remaining characters when 200 or fewer are left), the list `#feed-list` of `.feed-entry` (newest first, `.feed-time` as "Today 14:32", "Yesterday 14:32" or a date, `.feed-text` as plain text with line breaks, `.feed-delete` with a confirm) and `#feed-empty`. Posting (button or Ctrl/Cmd+Enter) and deleting are edits, saved with Save; drafts, conflicts and the dirty dot work as for notes. A feed without entries is stored as an empty body. A binned feed is read-only (no composer, no delete buttons). Download gives a `.json` file. Compact screens use the same layout at full width.
+`types/feed.js` (ADR 0014): `#feed` holds the composer (`#feed-text`, at most 2,000 characters, `#feed-post`, `#feed-count` showing the remaining characters when 200 or fewer are left), the list `#feed-list` of `.feed-entry` cards (newest first; the text, then a footer row with `.feed-time` as "Today 14:32", "Yesterday 14:32" or a date, and `.feed-delete` with a confirm; the text `.feed-text` is plain text with line breaks) and `#feed-empty`. Posting (button or Ctrl/Cmd+Enter) and deleting are edits, saved with Save; drafts, conflicts and the dirty dot work as for notes. A feed without entries is stored as an empty body. A binned feed is read-only (no composer, no delete buttons). Download gives a `.json` file. Compact screens use the same layout at full width.
 
 ## Request progress
 

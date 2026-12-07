@@ -269,10 +269,10 @@ main { position: relative; }
 #feed-count { color: var(--text-muted); font-size: 12px; }
 #feed-count[hidden] { display: none; }
 #feed-list { list-style: none; margin: 0; padding: 0; }
-.feed-entry { padding: 10px 0; border-bottom: 1px solid var(--line); }
-.feed-head { display: flex; align-items: center; justify-content: space-between; color: var(--text-muted); font-size: 12px; }
+.feed-entry { margin-top: 16px; padding: 16px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-panel); }
+.feed-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; color: var(--text-muted); font-size: 12px; }
 .feed-delete { border: 0; background: none; color: var(--text-muted); cursor: pointer; font-size: 18px; line-height: 1; padding: 0 4px; }
 .feed-delete:hover { color: var(--danger); }
-.feed-text { margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.feed-text { line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 #feed-empty { margin: 32px 0; text-align: center; color: var(--text-muted); }
 #feed-empty[hidden] { display: none; }
