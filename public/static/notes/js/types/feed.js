@@ -155,7 +155,9 @@ export function createFeedType() {
     focus() {
       if (!readOnly) text.focus();
     },
-    resize() {},
+    resize() {
+      if (!readOnly) text.focus();
+    },
     download: () => ({ extension: 'json', mime: 'application/json', content: serialize() || '{"type":"feed","version":1,"entries":[]}' }),
   };
 }

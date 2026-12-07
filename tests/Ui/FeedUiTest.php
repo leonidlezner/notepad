@@ -182,6 +182,17 @@ final class FeedUiTest extends BinUiTestCase
         $this->assertFalse($this->visible('#feed-empty'));
     }
 
+    public function testComposerIsFocusedWhenTheFeedOpens(): void
+    {
+        Note::create(owner: $this->user, title: 'Ideas', body: self::FEED_JSON, type: 'feed');
+        $this->openApp();
+        $this->openFeed('Ideas');
+
+        $this->assertSame('feed-text', $this->page->evaluate('() => document.activeElement.id'));
+        $this->page->keyboard()->type('typed at once');
+        $this->assertSame('typed at once', $this->page->inputValue('#feed-text'));
+    }
+
     public function testDateIsBelowTheText(): void
     {
         Note::create(owner: $this->user, title: 'Ideas', body: self::FEED_JSON, type: 'feed');
