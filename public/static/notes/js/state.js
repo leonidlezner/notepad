@@ -39,4 +39,5 @@ export const flags = {
   lastDirty: false,
   loggingOut: false,
   viewRestored: false,
+  saving: false,
 };

@@ -7,6 +7,7 @@ import { on, emit } from './events.js';
 export function refreshControls() {
   const dirty = isDirty();
   el.save.disabled = !dirty;
+  el.save.classList.toggle('busy', flags.saving);
   const only = state.selection.size === 1 ? [...state.selection.values()][0] : null;
   el.download.disabled = !(only && only.type === 'note' && state.current && only.id === state.current.id);
   el.rename.disabled = !(only && only.type === 'folder');
