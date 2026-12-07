@@ -27,6 +27,7 @@ The app is developed and tested locally only. Nothing here has been run in produ
 - `php -S` uses `public/router.php` instead; don't use it in production.
 - Browser caching: the pages link CSS and JS with `?v=<file mtime>` (`View::asset`). ES module imports (`./tree.js`) can't carry a version, so static `.js` and `.css` files must be sent with `Cache-Control: no-cache` (the browser revalidates, 304 when unchanged). `public/.htaccess` does this on Apache (needs `mod_headers`); on nginx add `add_header Cache-Control no-cache;` for `/static/`. `public/router.php` does it for `php -S`.
 - Static files served by the web server don't get the app's security headers. Add them there (at least `X-Content-Type-Options: nosniff`).
+- The link preview needs the PHP `curl` extension and outbound HTTP(S) access from the server (ADR 0015); without outbound access entries just have no card. Any logged-in user can make the server send GET requests to public hosts (30 per minute); the server's own IP is what those hosts see.
 - PHP-FPM or similar: set `display_errors=Off`, `log_errors=On`, `expose_php=Off`, `zend.exception_ignore_args=On`, `post_max_size=2M` (see `php-dev.ini`). "Internal error" in a browser means the real error is in the PHP error log.
 - To check a new server: run `php bin/migrate.php` (it prints connection errors directly) and `php -m` (needs `pdo_mysql` and `mbstring`; PHP 8.3 or newer).
 

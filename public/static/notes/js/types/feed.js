@@ -1,9 +1,69 @@
 // Document type "feed": a composer on top and a list of entries below (ADR 0014). The text is JSON:
 // { type: 'feed', version: 1, entries: [{ id, text, created_at }] }, newest first; no entries is stored as ''.
+import { api } from '../api.js';
+import { renderMarkdown } from '../markdown.js';
+
 const MAX_LENGTH = 2000;
+const PREVIEW_WAIT_MS = 4000;
+const HTTP_URL = /^https?:\/\/\S+$/i;
 const COUNT_FROM = 200;
 
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
+function markdownNodes(source) {
+  const wrap = document.createElement('div');
+  wrap.innerHTML = DOMPurify.sanitize(renderMarkdown(source), { FORBID_TAGS: ['style'] });
+  for (const node of [...wrap.childNodes]) {
+    if (node.nodeType === Node.TEXT_NODE && node.textContent.trim() === '') node.remove();
+  }
+  for (const link of wrap.querySelectorAll('a')) {
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+  }
+  return wrap;
+}
+
+// The first http(s) link of the rendered Markdown that is not inside code.
+function firstLink(source) {
+  for (const link of markdownNodes(source).querySelectorAll('a[href]')) {
+    const href = link.getAttribute('href');
+    if (HTTP_URL.test(href) && href.length <= 2048 && !link.closest('code, pre')) return href;
+  }
+  return null;
+}
+
+async function fetchPreview(url) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PREVIEW_WAIT_MS);
+  try {
+    const result = await api('POST', '/api/link-preview/', { url }, controller.signal);
+    const data = result.ok ? result.data : null;
+    if (!data || typeof data.title !== 'string' || data.title === '') return null;
+    const text = (value, max) => (typeof value === 'string' ? value.slice(0, max) : '');
+    return { url, title: text(data.title, 200), description: text(data.description, 400), site: text(data.site, 200) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const validPreview = (p) => p && typeof p === 'object' && typeof p.url === 'string' && HTTP_URL.test(p.url) && typeof p.title === 'string' && p.title !== '';
+
+function previewCard(preview) {
+  const card = document.createElement('a');
+  card.className = 'feed-preview';
+  card.href = preview.url;
+  card.target = '_blank';
+  card.rel = 'noopener noreferrer';
+  const parts = [['feed-preview-site', preview.site], ['feed-preview-title', preview.title], ['feed-preview-desc', preview.description]];
+  for (const [className, value] of parts) {
+    if (typeof value !== 'string' || value === '') continue;
+    const line = document.createElement('div');
+    line.className = className;
+    line.textContent = value;
+    card.appendChild(line);
+  }
+  return card;
+}
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -30,11 +90,13 @@ export function createFeedType() {
   let readOnly = false;
   let editingId = null;
   let editDraft = '';
+  let busy = false;
+  let generation = 0;
 
   const serialize = () => (entries.length === 0 ? '' : JSON.stringify({ type: 'feed', version: 1, entries }));
 
   function refreshComposer() {
-    post.disabled = text.value.trim() === '';
+    post.disabled = busy || text.value.trim() === '';
     const left = MAX_LENGTH - text.value.length;
     count.hidden = left > COUNT_FROM;
     count.textContent = `${left} left`;
@@ -111,8 +173,9 @@ export function createFeedType() {
       } else {
         const body = document.createElement('div');
         body.className = 'feed-text';
-        body.textContent = entry.text;
+        body.append(...markdownNodes(entry.text).childNodes);
         item.insertBefore(body, foot);
+        if (validPreview(entry.preview)) item.insertBefore(previewCard(entry.preview), foot);
         if (!readOnly) {
           foot.append(
             entryButton('feed-edit', 'Edit entry', '\u270e', () => startEdit(entry.id)),
@@ -145,16 +208,32 @@ export function createFeedType() {
     list.children[index]?.querySelector('.feed-edit')?.focus();
   }
 
-  function applyEdit(id) {
+  async function applyEdit(id) {
     const entry = entries.find((e) => e.id === id);
     const value = editDraft.trim();
-    if (!entry || value === '') return;
+    if (busy || !entry || value === '') return;
     if (value === entry.text) {
       stopEdit(id);
       return;
     }
+    const link = firstLink(value);
+    let preview = link !== null && entry.preview && entry.preview.url === link ? entry.preview : null;
+    if (link !== null && preview === null) {
+      const mine = generation;
+      const update = list.querySelector('.feed-update');
+      const area = list.querySelector('.feed-edit-text');
+      busy = true;
+      update.disabled = true;
+      update.textContent = 'Updating\u2026';
+      area.readOnly = true;
+      preview = await fetchPreview(link);
+      busy = false;
+      if (mine !== generation || editingId !== id) return;
+    }
     entry.text = value.slice(0, MAX_LENGTH);
     entry.updated_at = new Date().toISOString();
+    if (preview) entry.preview = preview;
+    else delete entry.preview;
     stopEdit(id);
     host.onChange();
   }
@@ -167,10 +246,29 @@ export function createFeedType() {
     host.onChange();
   }
 
-  function submit() {
+  async function submit() {
     const value = text.value.trim();
-    if (readOnly || value === '') return;
-    entries.unshift({ id: newId(), text: value.slice(0, MAX_LENGTH), created_at: new Date().toISOString() });
+    if (readOnly || busy || value === '') return;
+    const link = firstLink(value);
+    let preview = null;
+    if (link !== null) {
+      const mine = generation;
+      busy = true;
+      post.textContent = 'Posting\u2026';
+      text.readOnly = true;
+      refreshComposer();
+      preview = await fetchPreview(link);
+      busy = false;
+      post.textContent = 'Post';
+      text.readOnly = false;
+      if (mine !== generation) {
+        refreshComposer();
+        return;
+      }
+    }
+    const entry = { id: newId(), text: value.slice(0, MAX_LENGTH), created_at: new Date().toISOString() };
+    if (preview) entry.preview = preview;
+    entries.unshift(entry);
     text.value = '';
     refreshComposer();
     render();
@@ -234,11 +332,16 @@ export function createFeedType() {
           .map((e) => {
             const entry = { id: String(e.id ?? newId()), text: e.text, created_at: String(e.created_at ?? '') };
             if (e.updated_at) entry.updated_at = String(e.updated_at);
+            if (e.preview && typeof e.preview === 'object') entry.preview = e.preview;
             return entry;
           });
       }
       entries = parsed;
       editingId = null;
+      generation += 1;
+      busy = false;
+      post.textContent = 'Post';
+      text.readOnly = false;
       text.value = '';
       refreshComposer();
       render();

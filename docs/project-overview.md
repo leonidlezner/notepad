@@ -25,7 +25,7 @@ Scope: local development only (`php -c php-dev.ini -S`, MySQL in Docker). Produc
 - `.opencode/agents/`: project agents `security` (read-only reviewer on Claude Opus), `issue-manager` (interviews the user, writes briefs to `docs/issues/`) and `tester`.
 
 ## Data model
-Tables (InnoDB, utf8mb4): `users`, `folders`, `notes`, `sessions` (with a `remember` flag, migration 007), `login_attempts`, `user_libraries` (one Excalidraw library per user, migration 006), `schema_migrations`.
+Tables (InnoDB, utf8mb4): `users`, `folders`, `notes`, `sessions` (with a `remember` flag, migration 007), `login_attempts`, `user_libraries` (one Excalidraw library per user, migration 006), `link_preview_hits` (rate limit of the link preview, migration 008), `schema_migrations`.
 - `folders`: UUID `id` (`CHAR(36)`, v4 made in PHP), `owner_id`, optional `parent_id` (nested), `name` (max 255), `created_at`, `deleted_at` (null while live; set on every item of a deleted subtree).
 - `notes`: UUID `id`, `owner_id`, optional `folder_id` (null means top level), `type` (`markdown` default, `excalidraw`, `feed`; migration 005, fixed at creation, ADR 0012), `title` (max 255, default "Untitled"), `body` (`LONGTEXT`), `created_at`, `updated_at` (`DATETIME(6)`, UTC), `deleted_at` (null while live).
 - Foreign keys cascade: deleting a user removes everything of theirs, including the bin. Deleting a folder or note through the app is a soft delete (`deleted_at`, migration 004, see ADR 0010); binned items are removed for good only by "Empty bin" (`DELETE /api/bin/`).
@@ -49,6 +49,7 @@ Full reference with examples and error codes: `api.md`. In short: all `/api/` en
 | `/api/move/`, `/api/delete/` | POST | Move or delete (to the bin) several items in one transaction. |
 | `/api/bin/`, `/api/bin/notes/<uuid>/`, `/api/bin/restore/` | GET; GET; POST | List the bin, read a binned note, restore an item. |
 | `/api/library/` | GET, PUT | The user's Excalidraw library (reusable shapes). |
+| `/api/link-preview/` | POST | Title, description and site name of a URL, for feed entry cards (ADR 0015). |
 
 Other rules, in short:
 - **Security** (sessions, CSRF, usernames, passwords, login limits, proxies, headers, error handling): `adr/0003-security-model.md`. Production notes: `deployment.md`.

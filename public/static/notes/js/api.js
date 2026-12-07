@@ -38,9 +38,10 @@ function progressEnd() {
   }, Math.max(0, MIN_VISIBLE_MS - (Date.now() - shownAt)));
 }
 
-export async function api(method, url, data) {
+export async function api(method, url, data, signal) {
   if (!/^\/api\/[\w/-]*$/.test(url)) throw new Error(`Refusing request to ${url}`);
   const options = { method, headers: { 'X-CSRF-Token': csrfToken } };
+  if (signal) options.signal = signal;
   if (data !== undefined) {
     options.headers['Content-Type'] = 'application/json';
     options.body = JSON.stringify(data);
@@ -50,7 +51,8 @@ export async function api(method, url, data) {
     let response;
     try {
       response = await fetch(url, options);
-    } catch {
+    } catch (error) {
+      if (error.name === 'AbortError') return { status: 0, ok: false, data: null };
       unreachable = true;
       return { status: 0, ok: false, data: null };
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Notebook;
 
+use Notebook\LinkPreview\PageFetcher;
 use PDO;
 use Throwable;
 
@@ -17,7 +18,7 @@ final class App
     /**
      * @param array<string, string> $config
      */
-    public function __construct(private PDO $pdo, private array $config)
+    public function __construct(private PDO $pdo, private array $config, private ?PageFetcher $pageFetcher = null)
     {
         $this->router = new Router();
         $this->sessions = new Sessions($pdo);
@@ -60,6 +61,7 @@ final class App
         (new NoteController($this->pdo, $folders, $notes, $this->users))->register($this->router, $guard);
         (new LibraryController(new LibraryRepository($this->pdo)))->register($this->router, $guard);
         (new BinController($folders, $notes, new TrashService($folders, $notes, $this->users)))->register($this->router, $guard);
+        (new LinkPreviewController($this->pageFetcher ?? PageFetcher::live(), new LinkPreviewLimiter($this->pdo)))->register($this->router, $guard);
         (new BulkController($this->pdo, $folders, $notes, $this->users))->register($this->router, $guard);
     }
 

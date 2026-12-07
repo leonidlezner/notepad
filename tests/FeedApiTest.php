@@ -133,6 +133,33 @@ final class FeedApiTest extends ApiTestCase
         $this->assertSame(self::VALID, $this->noteRow($note)['body']);
     }
 
+    public function testFeedEntriesWithLinkPreviewsAreStoredAsSent(): void
+    {
+        $feed = json_encode([
+            'type' => 'feed',
+            'version' => 1,
+            'entries' => [
+                [
+                    'id' => 'p1',
+                    'text' => 'Read [this](https://example.com/a)',
+                    'created_at' => '2026-01-01T10:00:00Z',
+                    'preview' => [
+                        'url' => 'https://example.com/a',
+                        'title' => 'Social & <b>title</b>',
+                        'description' => 'About it',
+                        'site' => 'Example News',
+                    ],
+                ],
+                ['id' => 'p2', 'text' => 'No link', 'created_at' => '2026-01-01T09:00:00Z'],
+            ],
+        ], JSON_THROW_ON_ERROR);
+
+        $response = $this->saveFeed($feed);
+
+        $this->assertSame(200, $response->status(), $response->body());
+        $this->assertSame($feed, $this->noteRow($response->decoded()['id'])['body']);
+    }
+
     public function testChangingMarkdownToFeedIsBadRequest(): void
     {
         $note = $this->insertNote('Text', null, null, 'text');

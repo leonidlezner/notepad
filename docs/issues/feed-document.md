@@ -142,6 +142,85 @@ Normal state on a phone: pencil and delete always visible (no hover on touch), a
 ### 8. Binned feed
 No pencil and no delete (as in wireframe 5).
 
+## Markdown entries and link preview (wireframes for review, no code yet)
+
+Decisions: entry text is rendered as Markdown (same pipeline as the Markdown preview: `renderMarkdown` + DOMPurify + code highlighting; links open in a new tab with `rel="noopener noreferrer"`; images stay blocked by the CSP). The edit textarea shows the raw Markdown. The first `http(s)` link in the source (Markdown link or bare URL, not inside code) gets a text-only preview card: site name, title, description (2 lines), the whole card a link. The preview is fetched by the server (`POST /api/link-preview/`) when the entry is posted or updated, stored in the entry as `preview {url, title, description, site}`, and shown without any request later. Post waits up to about 4 s (progress bar). No card when the fetch fails. Editing: a changed first link fetches again, the same link keeps the card, no link removes it. Security: ADR 0015, SSRF protections, security review before merge.
+
+### 9. Rendered entry with a preview card
+```
++-----------------------------------------------+
+|  Read **this** article first:                 |
+|  https://example.org/article                  |   <- rendered: bold text, a normal link
+|                                               |
+|  +-----------------------------------------+  |
+|  | example.org                             |  |   <- site name (muted, small)
+|  | An interesting article title            |  |   <- title (link style, 1 line, ellipsis)
+|  | A short description of the page that    |  |   <- description (muted, max 2 lines)
+|  | may run over two lines and is cut ...   |  |
+|  +-----------------------------------------+  |
+|                                               |
+|  Today 14:32 · edited               [✎]  [×]  |
++-----------------------------------------------+
+```
+- The card is below the text and above the footer, with a thin border and a slightly lighter background than the entry card. The whole card is one link (new tab). Hover: the title gets underlined.
+- Only the first link gets a card; a second link in the text is just a normal link.
+
+### 10. Entry without a preview
+```
++-----------------------------------------------+
+|  Just a **bold** note with a [link](https://  |
+|  unreachable.example) and `code`.             |
+|                                               |
+|  Today 09:10                        [✎]  [×]  |
++-----------------------------------------------+
+```
+No card when the page cannot be fetched, is not HTML, has no title, or the fetch times out. Nothing is shown for the failure.
+
+### 11. Posting with a link (waiting)
+```
++-------------------------------------------+
+| Look at https://example.org/article       |
++-------------------------------------------+
+  [progress bar at the top of the page]        [ Posting... ] (disabled)
+```
+While the preview is fetched (up to about 4 s) the button reads "Posting…" and is disabled; the textarea keeps the text. If the fetch fails the entry is posted without a card. Posting text without a link is instant, as today.
+
+### 12. Editing an entry with a card
+```
++-----------------------------------------------+
+| +-------------------------------------------+ |
+| | Read **this** article first:              | |   <- raw Markdown
+| | https://example.org/article               | |
+| +-------------------------------------------+ |
+|  1,960 left            [ Cancel ]  [ Update ] |
++-----------------------------------------------+
+```
+The card is hidden while editing. Update with the same first link keeps the stored card (no request); a different first link fetches a new preview (button "Updating…" while waiting); no link removes the card.
+
+### 13. Compact (phone)
+```
++-------------------------------+
+| Read **this** article first:  |
+| https://example.org/article   |
+| +---------------------------+ |
+| | example.org               | |
+| | An interesting article ti…| |
+| | A short description of    | |
+| | the page ...              | |
+| +---------------------------+ |
+| Today 14:32          [✎] [×]  |
++-------------------------------+
+```
+Same card at full width, title on one line with ellipsis, description at most 2 lines.
+
+### 14. Binned feed
+Entries and cards are shown as in wireframe 9 (read-only, no pencil, no delete). Links still open in a new tab.
+
+## Open questions for the Markdown and preview UI
+1. Show the card only for the first link as drawn, even when the first link is an image link or a mailto? (Only `http(s)` counts; others have no card.)
+2. Should the card have a small "×" to remove the preview from one entry? Not drawn (not in scope).
+3. Card background slightly lighter than the entry card, as drawn, or the same?
+
 ## Open questions for the edit UI
 1. Pencil and delete always visible (as drawn), or the pencil also hidden until hover on desktop?
 2. "· edited" shown for any edit, as drawn, or with the edit time ("edited 15:10")?
