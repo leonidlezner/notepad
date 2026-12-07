@@ -9,7 +9,8 @@ final class DocumentTypes
 {
     public const MARKDOWN = 'markdown';
     public const EXCALIDRAW = 'excalidraw';
-    public const ALL = [self::MARKDOWN, self::EXCALIDRAW];
+    public const FEED = 'feed';
+    public const ALL = [self::MARKDOWN, self::EXCALIDRAW, self::FEED];
 
     /** @throws ValidationFailed */
     public static function check(mixed $value): string
@@ -23,12 +24,22 @@ final class DocumentTypes
     /** @throws ValidationFailed when the body is not valid for the type */
     public static function checkBody(string $type, string $body): void
     {
-        if ($type !== self::EXCALIDRAW || $body === '') {
+        if ($body === '') {
             return;
         }
-        $scene = json_decode($body, true);
-        if (!is_array($scene) || array_is_list($scene) || ($scene['type'] ?? null) !== self::EXCALIDRAW) {
-            throw new ValidationFailed('body must be an Excalidraw scene (a JSON object with type "excalidraw") or empty');
+        if ($type === self::EXCALIDRAW) {
+            $scene = json_decode($body, true);
+            if (!is_array($scene) || array_is_list($scene) || ($scene['type'] ?? null) !== self::EXCALIDRAW) {
+                throw new ValidationFailed('body must be an Excalidraw scene (a JSON object with type "excalidraw") or empty');
+            }
+        } elseif ($type === self::FEED) {
+            $feed = json_decode($body, true);
+            if (
+                !is_array($feed) || array_is_list($feed) || ($feed['type'] ?? null) !== self::FEED
+                || !is_array($feed['entries'] ?? null) || !array_is_list($feed['entries'])
+            ) {
+                throw new ValidationFailed('body must be a feed (a JSON object with type "feed" and a list entries) or empty');
+            }
         }
     }
 }

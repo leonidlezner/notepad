@@ -260,3 +260,19 @@ main { position: relative; }
 @keyframes progress-slide { from { left: -40%; } to { left: 100%; } }
 @media (prefers-reduced-motion: reduce) { #progress::before { animation-duration: 3s; } }
 #btn-save.busy { cursor: progress; opacity: .7; }
+.type-content[data-type="feed"] { overflow-y: auto; align-items: flex-start; }
+#feed { width: 100%; max-width: 640px; margin: 0 auto; padding: 0 12px 24px; }
+#feed-composer { position: sticky; top: 0; z-index: 1; padding: 12px 0 8px; background: var(--surface-app); border-bottom: 1px solid var(--line); }
+#feed-composer[hidden] { display: none; }
+#feed-text { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; padding: 8px; }
+#feed-bar { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 6px; }
+#feed-count { color: var(--text-muted); font-size: 12px; }
+#feed-count[hidden] { display: none; }
+#feed-list { list-style: none; margin: 0; padding: 0; }
+.feed-entry { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.feed-head { display: flex; align-items: center; justify-content: space-between; color: var(--text-muted); font-size: 12px; }
+.feed-delete { border: 0; background: none; color: var(--text-muted); cursor: pointer; font-size: 18px; line-height: 1; padding: 0 4px; }
+.feed-delete:hover { color: var(--danger); }
+.feed-text { margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#feed-empty { margin: 32px 0; text-align: center; color: var(--text-muted); }
+#feed-empty[hidden] { display: none; }

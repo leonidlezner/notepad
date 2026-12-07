@@ -27,7 +27,7 @@ Scope: local development only (`php -c php-dev.ini -S`, MySQL in Docker). Produc
 ## Data model
 Tables (InnoDB, utf8mb4): `users`, `folders`, `notes`, `sessions` (with a `remember` flag, migration 007), `login_attempts`, `user_libraries` (one Excalidraw library per user, migration 006), `schema_migrations`.
 - `folders`: UUID `id` (`CHAR(36)`, v4 made in PHP), `owner_id`, optional `parent_id` (nested), `name` (max 255), `created_at`, `deleted_at` (null while live; set on every item of a deleted subtree).
-- `notes`: UUID `id`, `owner_id`, optional `folder_id` (null means top level), `type` (`markdown` default, `excalidraw`; migration 005, fixed at creation, ADR 0012), `title` (max 255, default "Untitled"), `body` (`LONGTEXT`), `created_at`, `updated_at` (`DATETIME(6)`, UTC), `deleted_at` (null while live).
+- `notes`: UUID `id`, `owner_id`, optional `folder_id` (null means top level), `type` (`markdown` default, `excalidraw`, `feed`; migration 005, fixed at creation, ADR 0012), `title` (max 255, default "Untitled"), `body` (`LONGTEXT`), `created_at`, `updated_at` (`DATETIME(6)`, UTC), `deleted_at` (null while live).
 - Foreign keys cascade: deleting a user removes everything of theirs, including the bin. Deleting a folder or note through the app is a soft delete (`deleted_at`, migration 004, see ADR 0010); binned items are removed for good only by "Empty bin" (`DELETE /api/bin/`).
 - Ownership, the cycle check and the depth cap are enforced in PHP (`FolderGraph`, `BulkSelection` and the controllers), not by the database.
 - Items sort by name or title, then creation time.
