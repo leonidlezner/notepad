@@ -22,6 +22,16 @@ export const TYPES = {
     downloadTitle: 'Download as .excalidraw file',
     load: () => import('./excalidraw.js'),
   },
+  feed: {
+    label: 'feed',
+    icon: 'feed',
+    creatable: true,
+    createId: 'btn-new-feed',
+    createIcon: 'new-feed',
+    createLabel: 'New feed',
+    downloadTitle: 'Download as .json file',
+    load: () => import('./feed.js'),
+  },
 };
 
 export const knownType = (type) => typeof type === 'string' && Object.hasOwn(TYPES, type);

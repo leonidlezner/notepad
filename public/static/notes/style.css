@@ -260,3 +260,25 @@ main { position: relative; }
 @keyframes progress-slide { from { left: -40%; } to { left: 100%; } }
 @media (prefers-reduced-motion: reduce) { #progress::before { animation-duration: 3s; } }
 #btn-save.busy { cursor: progress; opacity: .7; }
+.type-content[data-type="feed"] { overflow-y: auto; align-items: flex-start; }
+#feed { width: 100%; max-width: 640px; margin: 0 auto; padding: 0 12px 24px; }
+#feed-composer { position: sticky; top: 0; z-index: 1; padding: 12px 0 8px; background: var(--surface-app); margin-bottom: 12px; }
+#feed-composer[hidden] { display: none; }
+#feed-text { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; padding: 8px; }
+#feed-bar { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 6px; }
+#feed-count { color: var(--text-muted); font-size: 12px; }
+#feed-count[hidden] { display: none; }
+#feed-list { list-style: none; margin: 0; padding: 0; }
+.feed-entry { margin-top: 16px; padding: 16px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-panel); }
+.feed-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; color: var(--text-muted); font-size: 12px; }
+.feed-time { margin-right: auto; }
+.feed-edit, .feed-delete { border: 0; background: none; color: var(--text-muted); cursor: pointer; font-size: 18px; line-height: 1; padding: 0 4px; }
+.feed-edit:hover { color: var(--link); }
+.feed-delete:hover { color: var(--danger); }
+.feed-foot { flex-wrap: wrap; gap: 6px; }
+.feed-edit-text { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; line-height: 1.5; padding: 8px; }
+.feed-edit-count { color: var(--text-muted); }
+.feed-edit-count[hidden] { display: none; }
+.feed-text { line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+#feed-empty { margin: 32px 0; text-align: center; color: var(--text-muted); }
+#feed-empty[hidden] { display: none; }

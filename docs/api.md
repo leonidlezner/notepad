@@ -24,7 +24,7 @@ Every response has `Cache-Control: no-store` and the security headers listed in 
 
 ## Shapes
 - Folder: `{"id", "name", "parent"}` (`parent` is a folder id or `null`).
-- Note summary: `{"id", "title", "folder", "type"}`. `type` is the document type (`markdown` or `excalidraw`, ADR 0012); the same field is in the full note, the bin list and the bin note read. Not to be confused with the item kind (`note` or `folder`) that `/api/move/`, `/api/delete/` and `/api/bin/restore/` call `type` in their `items`.
+- Note summary: `{"id", "title", "folder", "type"}`. `type` is the document type (`markdown`, `excalidraw` or `feed`, ADR 0012 and 0014); the same field is in the full note, the bin list and the bin note read. Not to be confused with the item kind (`note` or `folder`) that `/api/move/`, `/api/delete/` and `/api/bin/restore/` call `type` in their `items`.
 - Note: summary plus `"body"` and `"updated_at"`.
 
 ## Endpoints
@@ -54,7 +54,7 @@ Body `{"folder": "<folder id>", "type": "markdown"}`, both optional (`type` defa
 The note with its body and `updated_at`.
 
 ### `PUT /api/notes/<id>/`
-Body `{"title": "…", "body": "…", "updated_at": "<value you loaded>", "force": false}`, optionally with `"type"`: it must equal the stored type (a document's type never changes), else `400`, before the conflict check. For `excalidraw` the body must be empty or a JSON object with `"type": "excalidraw"`, else `400`; the server never looks inside the scene. Markdown bodies are not validated.
+Body `{"title": "…", "body": "…", "updated_at": "<value you loaded>", "force": false}`, optionally with `"type"`: it must equal the stored type (a document's type never changes), else `400`, before the conflict check. For `excalidraw` the body must be empty or a JSON object with `"type": "excalidraw"`, else `400`; the server never looks inside the scene. For `feed` the body must be empty or a JSON object with `"type": "feed"` and a list `entries`, else `400`; the entries are not inspected. Markdown bodies are not validated.
 - If `updated_at` differs from the server's value and `force` is not true: `409` with the server's note in `current`. Nothing is saved.
 - Otherwise the note is saved and returned. A save always moves `updated_at` forward. A blank title becomes "Untitled". Titles are trimmed and limited to 255 characters; the body is stored as sent.
 - `force: true` skips the check (overwrite).
