@@ -191,4 +191,14 @@ final class FeedApiTest extends ApiTestCase
         $this->assertSame(404, $put->status(), $put->body());
         $this->assertSame(self::VALID, $this->noteRow($bobFeed)['body']);
     }
+
+    public function testFeedEntriesWithUpdatedAtAreAcceptedAndStoredAsSent(): void
+    {
+        $body = '{"type":"feed","version":1,"entries":[{"id":"a","text":"edited","created_at":"2026-01-01T10:00:00Z","updated_at":"2026-01-02T11:00:00Z"},{"id":"b","text":"plain","created_at":"2026-01-01T09:00:00Z"}]}';
+
+        $response = $this->saveFeed($body);
+
+        $this->assertSame(200, $response->status(), $response->body());
+        $this->assertSame($body, $this->noteRow($response->decoded()['id'])['body']);
+    }
 }

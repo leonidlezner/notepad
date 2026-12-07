@@ -28,6 +28,8 @@ export function createFeedType() {
   let empty = null;
   let entries = [];
   let readOnly = false;
+  let editingId = null;
+  let editDraft = '';
 
   const serialize = () => (entries.length === 0 ? '' : JSON.stringify({ type: 'feed', version: 1, entries }));
 
@@ -38,7 +40,61 @@ export function createFeedType() {
     count.textContent = `${left} left`;
   }
 
+  function entryButton(className, label, glyph, onClick) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = className;
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    button.textContent = glyph;
+    button.addEventListener('click', onClick);
+    return button;
+  }
+
+  function renderEditor(entry, item, foot) {
+    const area = document.createElement('textarea');
+    area.className = 'feed-edit-text';
+    area.rows = 3;
+    area.maxLength = MAX_LENGTH;
+    area.setAttribute('aria-label', 'Edit entry text');
+    area.value = editDraft;
+    const editCount = document.createElement('span');
+    editCount.className = 'feed-edit-count';
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'feed-cancel';
+    cancel.textContent = 'Cancel';
+    const update = document.createElement('button');
+    update.type = 'button';
+    update.className = 'feed-update';
+    update.textContent = 'Update';
+    const refresh = () => {
+      editDraft = area.value;
+      update.disabled = area.value.trim() === '';
+      const left = MAX_LENGTH - area.value.length;
+      editCount.hidden = left > COUNT_FROM;
+      editCount.textContent = `${left} left`;
+    };
+    area.addEventListener('input', refresh);
+    area.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        if (!update.disabled) applyEdit(entry.id);
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        stopEdit(entry.id);
+      }
+    });
+    cancel.addEventListener('click', () => stopEdit(entry.id));
+    update.addEventListener('click', () => applyEdit(entry.id));
+    refresh();
+    foot.append(editCount, cancel, update);
+    item.insertBefore(area, foot);
+    return area;
+  }
+
   function render() {
+    let toFocus = null;
     list.replaceChildren();
     for (const entry of entries) {
       const item = document.createElement('li');
@@ -47,30 +103,65 @@ export function createFeedType() {
       foot.className = 'feed-foot';
       const time = document.createElement('span');
       time.className = 'feed-time';
-      time.textContent = formatTime(entry.created_at);
+      time.textContent = formatTime(entry.created_at) + (entry.updated_at ? ' \u00b7 edited' : '');
       foot.appendChild(time);
-      if (!readOnly) {
-        const del = document.createElement('button');
-        del.type = 'button';
-        del.className = 'feed-delete';
-        del.setAttribute('aria-label', 'Delete entry');
-        del.title = 'Delete entry';
-        del.textContent = '\u00d7';
-        del.addEventListener('click', () => removeEntry(entry.id));
-        foot.appendChild(del);
+      item.appendChild(foot);
+      if (!readOnly && entry.id === editingId) {
+        toFocus = renderEditor(entry, item, foot);
+      } else {
+        const body = document.createElement('div');
+        body.className = 'feed-text';
+        body.textContent = entry.text;
+        item.insertBefore(body, foot);
+        if (!readOnly) {
+          foot.append(
+            entryButton('feed-edit', 'Edit entry', '\u270e', () => startEdit(entry.id)),
+            entryButton('feed-delete', 'Delete entry', '\u00d7', () => removeEntry(entry.id)),
+          );
+        }
       }
-      const body = document.createElement('div');
-      body.className = 'feed-text';
-      body.textContent = entry.text;
-      item.append(body, foot);
       list.appendChild(item);
     }
     empty.hidden = entries.length > 0;
     composer.hidden = readOnly;
+    if (toFocus) {
+      toFocus.focus();
+      toFocus.setSelectionRange(toFocus.value.length, toFocus.value.length);
+    }
+  }
+
+  function startEdit(id) {
+    const entry = entries.find((e) => e.id === id);
+    if (readOnly || !entry) return;
+    editingId = id;
+    editDraft = entry.text;
+    render();
+  }
+
+  function stopEdit(id) {
+    editingId = null;
+    render();
+    const index = entries.findIndex((e) => e.id === id);
+    list.children[index]?.querySelector('.feed-edit')?.focus();
+  }
+
+  function applyEdit(id) {
+    const entry = entries.find((e) => e.id === id);
+    const value = editDraft.trim();
+    if (!entry || value === '') return;
+    if (value === entry.text) {
+      stopEdit(id);
+      return;
+    }
+    entry.text = value.slice(0, MAX_LENGTH);
+    entry.updated_at = new Date().toISOString();
+    stopEdit(id);
+    host.onChange();
   }
 
   function removeEntry(id) {
     if (readOnly || !confirm('Delete this entry?')) return;
+    if (id === editingId) editingId = null;
     entries = entries.filter((e) => e.id !== id);
     render();
     host.onChange();
@@ -140,9 +231,14 @@ export function createFeedType() {
         if (!data || data.type !== 'feed' || !Array.isArray(data.entries)) throw new Error('not a feed');
         parsed = data.entries
           .filter((e) => e && typeof e.text === 'string')
-          .map((e) => ({ id: String(e.id ?? newId()), text: e.text, created_at: String(e.created_at ?? '') }));
+          .map((e) => {
+            const entry = { id: String(e.id ?? newId()), text: e.text, created_at: String(e.created_at ?? '') };
+            if (e.updated_at) entry.updated_at = String(e.updated_at);
+            return entry;
+          });
       }
       entries = parsed;
+      editingId = null;
       text.value = '';
       refreshComposer();
       render();
