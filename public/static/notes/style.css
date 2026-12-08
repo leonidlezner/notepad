@@ -272,6 +272,8 @@ main { position: relative; }
 .feed-entry { margin-top: 16px; padding: 16px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-panel); }
 .feed-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; color: var(--text-muted); font-size: 12px; }
 .feed-time { margin-right: auto; }
+.feed-copy { display: inline-flex; align-items: center; border: 0; background: none; color: var(--text-muted); cursor: pointer; padding: 2px 4px; }
+.feed-copy:hover { color: var(--link); }
 .feed-edit, .feed-delete { border: 0; background: none; color: var(--text-muted); cursor: pointer; font-size: 18px; line-height: 1; padding: 0 4px; }
 .feed-edit:hover { color: var(--link); }
 .feed-delete:hover { color: var(--danger); }
