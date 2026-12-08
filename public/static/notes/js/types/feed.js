@@ -10,7 +10,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HTTP_URL = /^https?:\/\/\S+$/i;
 const COUNT_FROM = 200;
 
-const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+function newId() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
 
 function markdownNodes(source) {
   const wrap = document.createElement('div');
@@ -169,14 +173,14 @@ export function createFeedType() {
     area.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
-        if (!update.disabled) applyEdit(entry.id);
+        if (!update.disabled) void applyEdit(entry.id);
       } else if (event.key === 'Escape') {
         event.preventDefault();
         stopEdit(entry.id);
       }
     });
     cancel.addEventListener('click', () => stopEdit(entry.id));
-    update.addEventListener('click', () => applyEdit(entry.id));
+    update.addEventListener('click', () => void applyEdit(entry.id));
     refresh();
     foot.append(editCount, cancel, update);
     item.insertBefore(area, foot);
@@ -369,7 +373,7 @@ export function createFeedType() {
     text.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
-        submit();
+        void submit();
       }
     });
     post.addEventListener('click', submit);

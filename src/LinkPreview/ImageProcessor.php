@@ -51,12 +51,11 @@ final class ImageProcessor
         }
         imagefilledrectangle($canvas, 0, 0, $targetWidth, $targetHeight, $background);
         imagecopyresampled($canvas, $source, 0, 0, intdiv($width - $cropWidth, 2), intdiv($height - $cropHeight, 2), $targetWidth, $targetHeight, $cropWidth, $cropHeight);
-        $jpeg = null;
         foreach (self::QUALITIES as $quality) {
             ob_start();
             $ok = imagejpeg($canvas, null, $quality);
-            $jpeg = $ok ? (string) ob_get_clean() : (ob_end_clean() ? null : null);
-            if ($jpeg !== null && strlen($jpeg) <= self::MAX_OUTPUT_BYTES) {
+            $jpeg = (string) ob_get_clean();
+            if ($ok && $jpeg !== '' && strlen($jpeg) <= self::MAX_OUTPUT_BYTES) {
                 return $jpeg;
             }
         }
