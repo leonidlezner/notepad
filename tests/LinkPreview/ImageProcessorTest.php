@@ -215,10 +215,16 @@ final class ImageProcessorTest extends TestCase
     public function testNoisyImageStaysUnderTwoHundredKilobytes(): void
     {
         $image = imagecreatetruecolor(640, 1200);
-        mt_srand(7);
+        $state = 2463534242;
+        $next = static function () use (&$state): int {
+            $state ^= ($state << 13) & 0xFFFFFFFF;
+            $state ^= $state >> 17;
+            $state ^= ($state << 5) & 0xFFFFFFFF;
+            return $state & 0xFF;
+        };
         for ($y = 0; $y < 1200; $y += 2) {
             for ($x = 0; $x < 640; $x += 2) {
-                imagefilledrectangle($image, $x, $y, $x + 1, $y + 1, imagecolorallocate($image, mt_rand(0, 255), mt_rand(0, 255), mt_rand(0, 255)));
+                imagefilledrectangle($image, $x, $y, $x + 1, $y + 1, imagecolorallocate($image, $next(), $next(), $next()));
             }
         }
         ob_start();
