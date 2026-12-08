@@ -118,6 +118,7 @@ export function createFeedType() {
   let editingId = null;
   let editDraft = '';
   let busy = false;
+  let items = new Map();
   let generation = 0;
 
   const serialize = () => (entries.length === 0 ? '' : JSON.stringify({ type: 'feed', version: 1, entries }));
@@ -182,39 +183,64 @@ export function createFeedType() {
     return area;
   }
 
+  // Builds the list item of one entry; the editor, when open, is returned to be focused.
+  function buildItem(entry) {
+    const item = document.createElement('li');
+    item.className = 'feed-entry';
+    const foot = document.createElement('div');
+    foot.className = 'feed-foot';
+    const time = document.createElement('span');
+    time.className = 'feed-time';
+    time.textContent = formatTime(entry.created_at) + (entry.updated_at ? ' \u00b7 edited' : '');
+    foot.appendChild(time);
+    item.appendChild(foot);
+    let editor = null;
+    if (!readOnly && entry.id === editingId) {
+      editor = renderEditor(entry, item, foot);
+    } else {
+      const body = document.createElement('div');
+      body.className = 'feed-text';
+      body.append(...markdownNodes(entry.text).childNodes);
+      item.insertBefore(body, foot);
+      const link = firstLink(entry.text);
+      const video = link === null ? null : youtubeId(link);
+      if (video !== null) item.insertBefore(videoPlayer(video), foot);
+      else if (validPreview(entry.preview)) item.insertBefore(previewCard(entry.preview), foot);
+      if (!readOnly) {
+        foot.append(
+          entryButton('feed-edit', 'Edit entry', '\u270e', () => startEdit(entry.id)),
+          entryButton('feed-delete', 'Delete entry', '\u00d7', () => removeEntry(entry.id)),
+        );
+      }
+    }
+    return { item, editor };
+  }
+
+  const signature = (entry) => JSON.stringify([entry.text, entry.updated_at ?? '', entry.preview ?? null, entry.created_at, readOnly ? 'view-only' : entry.id === editingId ? 'edit' : 'view']);
+
+  // Items of unchanged entries are kept as they are and never moved, so a playing video is not reloaded.
   function render() {
     let toFocus = null;
-    list.replaceChildren();
+    const next = new Map();
     for (const entry of entries) {
-      const item = document.createElement('li');
-      item.className = 'feed-entry';
-      const foot = document.createElement('div');
-      foot.className = 'feed-foot';
-      const time = document.createElement('span');
-      time.className = 'feed-time';
-      time.textContent = formatTime(entry.created_at) + (entry.updated_at ? ' \u00b7 edited' : '');
-      foot.appendChild(time);
-      item.appendChild(foot);
-      if (!readOnly && entry.id === editingId) {
-        toFocus = renderEditor(entry, item, foot);
-      } else {
-        const body = document.createElement('div');
-        body.className = 'feed-text';
-        body.append(...markdownNodes(entry.text).childNodes);
-        item.insertBefore(body, foot);
-        const link = firstLink(entry.text);
-        const video = link === null ? null : youtubeId(link);
-        if (video !== null) item.insertBefore(videoPlayer(video), foot);
-        else if (validPreview(entry.preview)) item.insertBefore(previewCard(entry.preview), foot);
-        if (!readOnly) {
-          foot.append(
-            entryButton('feed-edit', 'Edit entry', '\u270e', () => startEdit(entry.id)),
-            entryButton('feed-delete', 'Delete entry', '\u00d7', () => removeEntry(entry.id)),
-          );
-        }
+      const sig = signature(entry);
+      const kept = items.get(entry.id);
+      if (kept && kept.sig === sig) {
+        next.set(entry.id, kept);
+        continue;
       }
-      list.appendChild(item);
+      const built = buildItem(entry);
+      if (built.editor) toFocus = built.editor;
+      next.set(entry.id, { sig, item: built.item });
     }
+    const wanted = new Set([...next.values()].map((v) => v.item));
+    for (const node of [...list.children]) {
+      if (!wanted.has(node)) node.remove();
+    }
+    [...next.values()].forEach(({ item }, index) => {
+      if (list.children[index] !== item) list.insertBefore(item, list.children[index] ?? null);
+    });
+    items = next;
     empty.hidden = entries.length > 0;
     composer.hidden = readOnly;
     if (toFocus) {
@@ -368,6 +394,7 @@ export function createFeedType() {
           });
       }
       entries = parsed;
+      items = new Map();
       editingId = null;
       generation += 1;
       busy = false;
