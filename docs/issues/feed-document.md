@@ -44,6 +44,7 @@ A third document type, the **Feed** (ADR 0014): a composer on top, a list of ent
 |  ---- Bin (0) -- |                                                                   |
 +------------------+-------------------------------------------------------------------+
 ```
+- Each card footer has copy, edit and delete buttons (in that order); copy puts the raw Markdown text of the entry on the clipboard and is also there in a binned feed.
 - Entries are cards (16 px padding, 16 px between cards). The date and the delete button are in a footer row below the text.
 - The feed column is centered, max width about 640 px. The composer stays on top; the list scrolls under it.
 - Counter shows remaining characters, only when under 200 left (otherwise hidden). Post is disabled while the text is empty.

@@ -1,6 +1,7 @@
 // Document type "feed": a composer on top and a list of entries below (ADR 0014). The text is JSON:
 // { type: 'feed', version: 1, entries: [{ id, text, created_at }] }, newest first; no entries is stored as ''.
-import { api } from '../api.js';
+import { api, setStatus } from '../api.js';
+import { makeIcon } from '../icons.js';
 import { renderMarkdown } from '../markdown.js';
 import { youtubeId } from '../youtube.js';
 
@@ -94,6 +95,55 @@ function previewCard(preview) {
     card.appendChild(line);
   }
   return card;
+}
+
+async function writeClipboard(value) {
+  try {
+    await navigator.clipboard.writeText(value);
+    return true;
+  } catch {
+    return legacyCopy(value);
+  }
+}
+
+// For pages without navigator.clipboard (plain http) or when it refuses.
+function legacyCopy(value) {
+  const area = document.createElement('textarea');
+  area.value = value;
+  area.setAttribute('readonly', '');
+  area.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+  document.body.appendChild(area);
+  area.select();
+  try {
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    area.remove();
+  }
+}
+
+function copyButton(entry) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'feed-copy';
+  button.setAttribute('aria-label', 'Copy entry');
+  button.title = 'Copy entry';
+  button.appendChild(makeIcon('copy', '', 14));
+  button.addEventListener('click', async () => {
+    if (!(await writeClipboard(entry.text))) {
+      setStatus('Could not copy', true);
+      return;
+    }
+    setStatus('Copied');
+    button.title = 'Copied';
+    button.replaceChildren(makeIcon('check', '', 14));
+    setTimeout(() => {
+      button.title = 'Copy entry';
+      button.replaceChildren(makeIcon('copy', '', 14));
+    }, 1500);
+  });
+  return button;
 }
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -210,6 +260,7 @@ export function createFeedType() {
       const video = link === null ? null : youtubeId(link);
       if (video !== null) item.insertBefore(videoPlayer(video), foot);
       else if (validPreview(entry.preview)) item.insertBefore(previewCard(entry.preview), foot);
+      foot.appendChild(copyButton(entry));
       if (!readOnly) {
         foot.append(
           entryButton('feed-edit', 'Edit entry', '\u270e', () => startEdit(entry.id)),
