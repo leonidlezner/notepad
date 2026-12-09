@@ -144,7 +144,7 @@ final class SelectionUiTest extends SelectionUiTestCase
         $this->openApp();
         $this->row('Projects')->locator('.label')->click();
         $this->ctrlClick('Archive');
-        $this->page->click('#btn-new-note');
+        $this->clickCreate('note');
         $this->page->waitForSelector('#editor:not([hidden])');
         $this->assertSame(Folder::get(name: 'Archive')->id, Note::get()->folderId);
     }
@@ -159,7 +159,7 @@ final class SelectionUiTest extends SelectionUiTestCase
         $this->row('Inside')->waitFor();
         $this->ctrlClick('Loose');
         $this->ctrlClick('Inside');
-        $this->page->click('#btn-new-note');
+        $this->clickCreate('note');
         $this->page->waitForSelector('#editor:not([hidden])');
         $this->assertSame($folder->id, Note::get(title: 'Untitled')->folderId);
     }
@@ -196,7 +196,7 @@ final class SelectionUiTest extends SelectionUiTestCase
         $this->clickEmptyTreeSpace();
         $this->page->settle();
         $this->assertTrue($this->page->locator('#btn-download')->isDisabled());
-        $this->page->click('#btn-new-note');
+        $this->clickCreate('note');
         $this->page->waitForFunction('document.getElementById("title").value === "Untitled"');
         $rootless = Db::pdo()->query("SELECT COUNT(*) FROM notes WHERE folder_id IS NULL AND title NOT IN ('Alpha','Beta') AND deleted_at IS NULL")->fetchColumn();
         $this->assertSame(1, (int) $rootless);

@@ -246,7 +246,7 @@ final class SidebarToggleUiTest extends UiTestCase
     {
         $this->openAppAt(600);
         $this->toggle()->click();
-        $this->page->click('#btn-new-note');
+        $this->clickCreate('note');
         $this->page->waitForSelector('#editor:not([hidden])');
         $this->sidebarClosesSoon();
         $this->assertSidebarClosed('after new note');
@@ -281,7 +281,7 @@ final class SidebarToggleUiTest extends UiTestCase
         $this->openAppAt(600);
         $this->toggle()->click();
         $this->promptAnswer = 'Fresh';
-        $this->page->click('#btn-new-folder');
+        $this->clickCreate('folder');
         $this->row('Fresh')->waitFor();
         $this->assertSidebarOpen('after create folder');
     }

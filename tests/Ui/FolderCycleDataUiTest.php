@@ -58,7 +58,7 @@ final class FolderCycleDataUiTest extends UiTestCase
         $this->assertSame(1, Folder::count(name: 'Normal', binned: true));
         $this->assertSame(2, $this->page->evaluate('() => 1 + 1'));
 
-        $this->page->click('#btn-new-note');
+        $this->clickCreate('note');
         $this->row('Untitled')->waitFor();
     }
 }

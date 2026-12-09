@@ -77,7 +77,7 @@ final class ServerUnreachableUiTest extends UiTestCase
         $this->openApp();
         $this->page->page->clearPageErrors();
         $this->goOffline();
-        $this->page->click('#btn-new-note');
+        $this->clickCreate('note');
         $this->waitForStatus(self::UNREACHABLE, true);
         $this->assertNoPageErrors();
         $this->assertSame(0, Note::count());
@@ -87,10 +87,10 @@ final class ServerUnreachableUiTest extends UiTestCase
     {
         $this->openApp();
         $this->goOffline();
-        $this->page->click('#btn-new-note');
+        $this->clickCreate('note');
         $this->waitForStatus(self::UNREACHABLE, true);
         $this->goOnline();
-        $this->page->click('#btn-new-note');
+        $this->clickCreate('note');
         $this->page->waitForSelector('#editor:not([hidden])');
         $this->assertSame(1, Note::count());
         $this->assertSame(1, $this->row('Untitled')->count());
@@ -102,7 +102,7 @@ final class ServerUnreachableUiTest extends UiTestCase
         $this->page->page->clearPageErrors();
         $this->promptAnswer = 'Docs';
         $this->goOffline();
-        $this->page->click('#btn-new-folder');
+        $this->clickCreate('folder');
         $this->waitForStatus(self::UNREACHABLE, true);
         $this->assertNoPageErrors();
         $this->assertSame(0, Folder::count());
@@ -113,10 +113,10 @@ final class ServerUnreachableUiTest extends UiTestCase
         $this->openApp();
         $this->promptAnswer = 'Docs';
         $this->goOffline();
-        $this->page->click('#btn-new-folder');
+        $this->clickCreate('folder');
         $this->waitForStatus(self::UNREACHABLE, true);
         $this->goOnline();
-        $this->page->click('#btn-new-folder');
+        $this->clickCreate('folder');
         $this->row('Docs')->waitFor();
         $this->assertSame(1, Folder::count());
     }

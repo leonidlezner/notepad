@@ -11,8 +11,8 @@ export const expandedKey = `notebook:${userId}:expanded`;
 
 export const $ = (id) => document.getElementById(id);
 export const el = {
-  sidebarToggle: $('btn-sidebar'), sidebarBackdrop: $('sidebar-backdrop'),
-  save: $('btn-save'), download: $('btn-download'), newFolder: $('btn-new-folder'),
+  toolbar: $('toolbar'), sidebarToggle: $('btn-sidebar'), sidebarBackdrop: $('sidebar-backdrop'),
+  save: $('btn-save'), download: $('btn-download'),
   rename: $('btn-rename'), del: $('btn-delete'), toolbarCreate: $('toolbar-create'), toolbarType: $('toolbar-type'),
   documentContent: $('document-content'),
   status: $('status'),

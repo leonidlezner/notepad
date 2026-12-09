@@ -149,7 +149,7 @@ final class ExpandedFoldersPersistUiTest extends SelectionUiTestCase
         $folder = Folder::create(owner: $this->user, name: 'F');
         $this->openApp();
         $this->row('F')->click();
-        $this->page->click('#btn-new-note');
+        $this->clickCreate('note');
         $this->row('Untitled')->waitFor();
         $this->page->waitForFunction('localStorage.getItem(' . json_encode($this->expandedKey()) . ') !== null');
         $this->assertSame([$folder->id], $this->storedExpanded());

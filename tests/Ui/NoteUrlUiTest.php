@@ -236,7 +236,7 @@ final class NoteUrlUiTest extends UiTestCase
         $this->openApp();
         $before = $this->historyLength();
 
-        $this->page->click('#btn-new-note');
+        $this->clickCreate('note');
         $this->waitForEditor();
         $this->page->waitForFunction('/^\/notes\/[0-9a-f-]{36}\/$/.test(location.pathname)');
 

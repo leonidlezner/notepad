@@ -43,13 +43,13 @@ final class DocumentTypeHostUiTest extends BinUiTestCase
     {
         $this->openApp();
 
-        $this->assertSame(1, $this->elementCount('#toolbar-create #btn-new-note'));
-        $this->assertSame(1, $this->elementCount('#toolbar-create #btn-new-folder'));
+        $this->assertSame(1, $this->elementCount('#toolbar-create #create-menu #btn-new-note'));
+        $this->assertSame(1, $this->elementCount('#toolbar-create #create-menu #btn-new-folder'));
         $order = (int) $this->page->evaluate(
             '() => document.getElementById("btn-new-note").compareDocumentPosition(document.getElementById("btn-new-folder")) & Node.DOCUMENT_POSITION_FOLLOWING'
         );
         $this->assertNotSame(0, $order, '#btn-new-note must come before #btn-new-folder');
-        $this->assertSame('New note', $this->page->locator('#btn-new-note')->getAttribute('title'));
+        $this->assertSame('New note', trim($this->page->locator('#btn-new-note')->textContent()));
     }
 
     public function testTypeSlotIsHiddenWithoutOpenDocument(): void

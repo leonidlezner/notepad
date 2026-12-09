@@ -11,7 +11,7 @@ import { downloadNote } from './download.js';
 import { renderTree } from './tree.js';
 import { noteIdFromPath, arrivedAt, undoMove } from './note-url.js';
 import { restoreView, clearView } from './view-state.js';
-import { initCreateButtons } from './toolbar.js';
+import { initCreateMenu } from './toolbar.js';
 import { initBin, loadBin } from './bin.js';
 import { initDividers } from './dividers.js';
 import { initSidebar, isOverlayOpen, closeOverlay } from './sidebar.js';
@@ -40,7 +40,6 @@ on('tree:reload', loadTree);
 el.title.addEventListener('input', onEdit);
 el.save.addEventListener('click', () => save());
 el.download.addEventListener('click', downloadNote);
-el.newFolder.addEventListener('click', createFolder);
 el.rename.addEventListener('click', renameSelected);
 el.del.addEventListener('click', deleteSelected);
 
@@ -111,7 +110,7 @@ el.logout.addEventListener('submit', (event) => {
   clearView();
 });
 
-initCreateButtons(createDocument);
+initCreateMenu(createDocument, createFolder);
 initSidebar();
 initBin();
 initDividers();

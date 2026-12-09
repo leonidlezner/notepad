@@ -211,14 +211,14 @@ final class DraftUiTest extends UiTestCase
         $this->page->fill('#body', 'changed');
         $this->waitForDraft();
         $this->dialogAccept = false;
-        $this->page->click('#btn-new-note');
+        $this->clickCreate('note');
         $this->waitForDialog();
         $this->assertSame(1, Note::count());
         $this->assertSame('changed', $this->bodyText());
         $this->assertCount(1, $this->draftKeys());
 
         $this->dialogAccept = true;
-        $this->page->click('#btn-new-note');
+        $this->clickCreate('note');
         $this->page->waitForFunction('document.getElementById("title").value === "Untitled"');
         $this->assertSame(2, Note::count());
         $this->assertSame([], $this->draftKeys());
@@ -232,7 +232,7 @@ final class DraftUiTest extends UiTestCase
         $this->row('A')->click();
         $this->row('B')->click();
         $this->page->waitForFunction('document.getElementById("body").innerText === "b"');
-        $this->page->click('#btn-new-note');
+        $this->clickCreate('note');
         $this->page->waitForFunction('document.getElementById("title").value === "Untitled"');
         $this->assertSame([], $this->dialogs);
     }
