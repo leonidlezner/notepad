@@ -23,11 +23,3 @@ export function descendantFolderIds(folderId) {
   }
   return ids;
 }
-
-export function targetFolderId() {
-  const sel = state.selected;
-  if (!sel) return null;
-  if (sel.type === 'folder') return sel.id;
-  const note = state.notes.find((n) => n.id === sel.id);
-  return note ? note.folder : null;
-}

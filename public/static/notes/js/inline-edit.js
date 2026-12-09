@@ -3,8 +3,7 @@
 import { state } from './state.js';
 import { api, setStatus } from './api.js';
 import { on, emitAsync } from './events.js';
-import { ancestorsOf } from './graph.js';
-import { selectOnly } from './selection.js';
+import { selection } from './selection.js';
 import { refreshControls } from './controls.js';
 import { renderTree } from './tree.js';
 
@@ -36,7 +35,7 @@ export async function startRename(folderId) {
 
 export async function startCreate(parentId) {
   await settleOpenEdit();
-  if (parentId) [parentId, ...ancestorsOf(parentId)].forEach((id) => state.expanded.add(id));
+  if (parentId) selection.reveal(parentId);
   state.editing = { mode: 'create', parent: parentId, value: '', fresh: true };
   renderTree();
 }
@@ -89,9 +88,8 @@ async function commitCreate(parent, name) {
   }
   state.folders.push(result.data);
   sortFolders();
-  if (parent) [parent, ...ancestorsOf(parent)].forEach((id) => state.expanded.add(id));
-  state.expanded.add(result.data.id);
-  selectOnly('folder', result.data.id);
+  selection.reveal(result.data.id);
+  selection.selectOnly('folder', result.data.id);
   refreshControls();
   renderTree();
   showFolder(result.data.id);

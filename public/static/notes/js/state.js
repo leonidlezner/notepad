@@ -26,11 +26,7 @@ export const el = {
 export const state = {
   folders: [],
   notes: [],
-  expanded: new Set(),
   bin: { folders: [], notes: [] }, // top-level entries of the bin
-  selected: null, // the last-clicked item (anchor): { type: 'folder' | 'note', id }
-  selection: new Map(), // key `${type}:${id}` -> { type, id }
-  visible: [], // rows in render order, for Shift ranges
   drag: null, // { items } while dragging
   current: null, // { id, loadedAt, savedTitle, savedBody }
   editing: null, // inline folder edit: { mode: 'rename' | 'create', id?, parent?, value, fresh }

@@ -1,7 +1,7 @@
 import { el, state, flags } from './state.js';
 import { api, setStatus } from './api.js';
 import { draftIds, liveDraftIds, removeDraft, removeOrphanDrafts } from './drafts.js';
-import { clearSelection } from './selection.js';
+import { selection } from './selection.js';
 import { onEdit, flushDraft, cancelAutosave, confirmDiscardChanges } from './session.js';
 import { refreshControls } from './controls.js';
 import { save } from './save.js';
@@ -46,10 +46,7 @@ el.rename.addEventListener('click', renameSelected);
 el.del.addEventListener('click', deleteSelected);
 
 function deselectAll() {
-  if (!state.selection.size) return;
-  clearSelection();
-  refreshControls();
-  renderTree();
+  selection.clear();
 }
 
 el.tree.addEventListener('click', (event) => {

@@ -3,7 +3,7 @@
 import { el, state } from './state.js';
 import { writeDraft, removeDraft } from './drafts.js';
 import { updateTitle } from './note-url.js';
-import { selectOnly } from './selection.js';
+import { selection } from './selection.js';
 import { activeRecord, content } from './type-host.js';
 import { on, emit } from './events.js';
 
@@ -45,9 +45,8 @@ export function confirmDiscardChanges() {
 export function onEdit() {
   updateTitle();
   // After a click on empty tree space nothing is selected; editing the open note selects it again.
-  if (state.current && !state.current.binned && !state.selection.size) {
-    selectOnly('note', state.current.id);
-    emit('tree:render');
+  if (state.current && !state.current.binned && !selection.size) {
+    selection.selectOnly('note', state.current.id);
   }
   if (!isDirty()) flushDraft();
   emit('controls:refresh');

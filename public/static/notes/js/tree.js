@@ -1,6 +1,6 @@
 import { el, state, flags } from './state.js';
 import { draftIds } from './drafts.js';
-import { isSelected, selectOnly, pruneSelection, toggleSelection, selectRange } from './selection.js';
+import { selection } from './selection.js';
 import { isDirty, confirmDiscardChanges } from './session.js';
 import { refreshControls } from './controls.js';
 import { openNote } from './documents.js';
@@ -29,8 +29,7 @@ function makeEditRow(depth, icon, folderId) {
   if (folderId) {
     row.dataset.type = 'folder';
     row.dataset.id = folderId;
-    if (isSelected('folder', folderId)) row.classList.add('selected');
-    state.visible.push({ type: 'folder', id: folderId });
+    if (selection.has('folder', folderId)) row.classList.add('selected');
   }
   const spacer = document.createElement('span');
   spacer.className = 'chevron-spacer';
@@ -68,8 +67,6 @@ function makeEditRow(depth, icon, folderId) {
 
 function drawTree() {
   el.tree.textContent = '';
-  state.visible = [];
-  pruneSelection();
   saveView();
   let editInput = null;
   if (!state.folders.length && !state.notes.length && !state.editing) {
@@ -85,29 +82,30 @@ function drawTree() {
     else dirtyIds.delete(state.current.id);
   }
 
+  const folders = new Map(state.folders.map((f) => [f.id, f]));
+  const notes = new Map(state.notes.map((n) => [n.id, n]));
+  const editing = state.editing;
   const list = document.createElement('ul');
-  const addLevel = (parentId, depth, container) => {
-    if (state.editing && state.editing.mode === 'create' && state.editing.parent === parentId) {
-      const made = makeEditRow(depth, 'folder');
-      container.appendChild(made.li);
-      editInput = made.input;
-    }
-    state.folders.filter((f) => f.parent === parentId).forEach((folder) => {
-      const open = state.expanded.has(folder.id);
-      if (state.editing && state.editing.mode === 'rename' && state.editing.id === folder.id) {
-        const made = makeEditRow(depth, open ? 'folder-open' : 'folder', folder.id);
-        container.appendChild(made.li);
-        editInput = made.input;
-      } else {
-        container.appendChild(makeRow('folder', folder.id, folder.name, depth, false, open));
-      }
-      if (open) addLevel(folder.id, depth + 1, container);
-    });
-    state.notes.filter((n) => n.folder === parentId).forEach((note) => {
-      container.appendChild(makeRow('note', note.id, note.title, depth, dirtyIds.has(note.id), false, note.type));
-    });
+  const addEditRow = (depth, icon, folderId) => {
+    const made = makeEditRow(depth, icon, folderId);
+    list.appendChild(made.li);
+    editInput = made.input;
   };
-  addLevel(null, 0, list);
+  if (editing && editing.mode === 'create' && editing.parent === null) addEditRow(0, 'folder');
+  for (const row of selection.visibleRows()) {
+    if (row.type === 'note') {
+      const note = notes.get(row.id);
+      list.appendChild(makeRow('note', note.id, note.title, row.depth, dirtyIds.has(note.id), false, note.type));
+      continue;
+    }
+    const folder = folders.get(row.id);
+    if (editing && editing.mode === 'rename' && editing.id === folder.id) {
+      addEditRow(row.depth, row.open ? 'folder-open' : 'folder', folder.id);
+    } else {
+      list.appendChild(makeRow('folder', folder.id, folder.name, row.depth, false, row.open));
+    }
+    if (editing && editing.mode === 'create' && editing.parent === folder.id && row.open) addEditRow(row.depth + 1, 'folder');
+  }
   el.tree.appendChild(list);
   focusEditInput(editInput);
 }
@@ -136,8 +134,7 @@ function makeRow(type, id, text, depth, dirty, open, docType) {
   row.dataset.id = id;
   row.draggable = true;
   row.tabIndex = -1;
-  state.visible.push({ type, id });
-  if (isSelected(type, id)) row.classList.add('selected');
+  if (selection.has(type, id)) row.classList.add('selected');
   if (type === 'folder') {
     const chevron = makeIcon('chevron', open ? 'expanded' : '');
     chevron.addEventListener('click', (event) => {
@@ -166,11 +163,8 @@ function makeRow(type, id, text, depth, dirty, open, docType) {
   }
   row.addEventListener('click', (event) => {
     const additive = event.ctrlKey || event.metaKey;
-    if (event.shiftKey) {
-      if (selectRange(type, id, additive)) rerender();
-    } else if (additive) {
-      toggleSelection(type, id);
-      rerender();
+    if (event.shiftKey || additive) {
+      selection.click(type, id, { shift: event.shiftKey, additive });
     } else if (type === 'folder' && event.detail === 2) {
       // Selecting re-renders the tree, so the browser may not fire dblclick on the new row; use the click count instead.
       toggleFolder(id);
@@ -195,9 +189,7 @@ function rerender() {
 }
 
 function toggleFolder(id) {
-  if (state.expanded.has(id)) state.expanded.delete(id);
-  else state.expanded.add(id);
-  renderTree();
+  selection.toggleExpanded(id);
 }
 
 async function onRowClick(type, id) {
@@ -208,9 +200,18 @@ async function onRowClick(type, id) {
   }
   const opensOtherNote = type === 'note' && !(state.current && state.current.id === id);
   if (opensOtherNote && !confirmDiscardChanges()) return;
-  selectOnly(type, id);
-  rerender();
+  selection.selectOnly(type, id);
   if (type === 'note') await openNote(id);
 }
 
 on('tree:render', renderTree);
+on('selection:changed', ({ quiet }) => {
+  if (quiet) {
+    el.tree.querySelectorAll('.row').forEach((row) => {
+      row.classList.toggle('selected', selection.has(row.dataset.type, row.dataset.id));
+    });
+    refreshControls();
+  } else {
+    rerender();
+  }
+});

@@ -1,8 +1,8 @@
 import { el, state } from './state.js';
 import { api, setStatus } from './api.js';
 import { draftIds, removeDraft } from './drafts.js';
-import { ancestorsOf, descendantFolderIds, targetFolderId } from './graph.js';
-import { selectOnly, clearSelection, topLevelItems } from './selection.js';
+import { descendantFolderIds } from './graph.js';
+import { selection } from './selection.js';
 import { isDirty, confirmDiscardChanges, flushDraft } from './session.js';
 import { refreshControls } from './controls.js';
 import { openNote, closeEditor } from './documents.js';
@@ -14,7 +14,7 @@ import { startCreate, startRename } from './inline-edit.js';
 
 export async function createDocument(type) {
   if (!confirmDiscardChanges()) return;
-  const folderId = targetFolderId();
+  const folderId = selection.targetFolder();
   const result = await api('POST', '/api/notes/', { folder: folderId, type });
   if (!result.ok) {
     flushDraft();
@@ -23,8 +23,8 @@ export async function createDocument(type) {
   }
   const note = result.data;
   state.notes.push({ id: note.id, title: note.title, folder: note.folder, type: note.type });
-  if (folderId) [folderId, ...ancestorsOf(folderId)].forEach((id) => state.expanded.add(id));
-  selectOnly('note', note.id);
+  if (folderId) selection.reveal(folderId);
+  selection.selectOnly('note', note.id);
   await openNote(note.id);
   if (!el.editor.contains(document.activeElement)) {
     el.title.focus();
@@ -33,12 +33,12 @@ export async function createDocument(type) {
 }
 
 export function createFolder() {
-  return startCreate(targetFolderId());
+  return startCreate(selection.targetFolder());
 }
 
 export async function renameSelected() {
-  const sel = state.selected;
-  if (!sel || state.selection.size !== 1) return;
+  const sel = selection.only();
+  if (!sel) return;
   if (sel.type === 'note') {
     el.title.focus();
     el.title.select();
@@ -55,7 +55,7 @@ function removeNotesLocally(ids) {
 }
 
 async function deleteSelection() {
-  const items = topLevelItems();
+  const items = selection.topLevel();
   const folderIds = new Set();
   items.filter((i) => i.type === 'folder').forEach((i) => descendantFolderIds(i.id).forEach((id) => folderIds.add(id)));
   const noteIds = new Set(items.filter((i) => i.type === 'note').map((i) => i.id));
@@ -72,17 +72,17 @@ async function deleteSelection() {
   removeNotesLocally([...noteIds]);
   state.folders = state.folders.filter((f) => !folderIds.has(f.id));
   await loadBin();
-  clearSelection();
+  selection.clear();
   refreshControls();
   renderTree();
 }
 
 export async function deleteSelected() {
-  if (state.selection.size > 1) {
+  if (selection.size > 1) {
     await deleteSelection();
     return;
   }
-  const sel = state.selected;
+  const sel = selection.anchor();
   if (!sel) return;
   if (sel.type === 'note') {
     const note = state.notes.find((n) => n.id === sel.id);
@@ -121,7 +121,7 @@ export async function deleteSelected() {
     state.folders = state.folders.filter((f) => !folderIds.has(f.id));
   }
   await loadBin();
-  clearSelection();
+  selection.clear();
   refreshControls();
   renderTree();
 }
