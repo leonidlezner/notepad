@@ -1,26 +1,20 @@
 import { el, state } from './state.js';
 import { api, setStatus } from './api.js';
-import { ancestorsOf, descendantFolderIds } from './graph.js';
-import { isSelected, selectOnly, updateSelectionClasses, topLevelItems } from './selection.js';
+import { descendantFolderIds } from './graph.js';
+import { selection } from './selection.js';
 import { refreshControls } from './controls.js';
 import { emit, emitAsync } from './events.js';
 
 export function onDragStart(event, type, id) {
-  if (!isSelected(type, id)) {
-    selectOnly(type, id);
-    updateSelectionClasses();
-    refreshControls();
-  } else {
-    state.selected = { type, id };
-  }
-  const items = topLevelItems();
+  selection.ensure(type, id, { quiet: true });
+  const items = selection.topLevel();
   state.drag = { items };
   event.dataTransfer.effectAllowed = 'move';
   event.dataTransfer.setData('text/plain', 'notebook-items');
-  if (state.selection.size > 1) {
+  if (selection.size > 1) {
     const badge = document.createElement('div');
     badge.className = 'drag-badge';
-    badge.textContent = `${state.selection.size} items`;
+    badge.textContent = `${selection.size} items`;
     document.body.appendChild(badge);
     event.dataTransfer.setDragImage(badge, 0, 0);
     setTimeout(() => badge.remove(), 0);
@@ -74,7 +68,7 @@ export async function onDrop(event, folderId) {
       if (note) note.folder = folderId;
     }
   });
-  if (folderId) [folderId, ...ancestorsOf(folderId)].forEach((id) => state.expanded.add(id));
+  if (folderId) selection.reveal(folderId);
   refreshControls();
   emit('tree:render');
 }

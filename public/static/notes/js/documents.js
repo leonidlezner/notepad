@@ -5,7 +5,7 @@ import { api, setStatus } from './api.js';
 import { readDraft, removeDraft } from './drafts.js';
 import { closeOverlay } from './sidebar.js';
 import { syncUrl, updateTitle } from './note-url.js';
-import { selectOnly, clearSelection } from './selection.js';
+import { selection } from './selection.js';
 import { typeInfo } from './types/index.js';
 import { prepareType, switchTo, activeRecord, setContentReadOnly } from './type-host.js';
 import { cancelAutosave, flushDraft, isDirty } from './session.js';
@@ -94,7 +94,7 @@ async function loadBinnedNote(id, nav, request) {
   if (!record) return false;
   flushDraft();
   if (!loadIntoEditor(record, note, { title: note.title, body: note.body, loadedAt: note.updated_at })) return false;
-  clearSelection();
+  selection.clear();
   syncUrl(nav);
   refreshControls();
   emit('tree:render');
@@ -145,7 +145,7 @@ export async function openNote(id, nav = 'push') {
     syncUrl('replace');
     return false;
   }
-  if (nav === 'none' || (nav === 'replace' && !state.selection.size)) selectOnly('note', id);
+  if (nav === 'none' || (nav === 'replace' && !selection.size)) selection.selectOnly('note', id);
   syncUrl(nav);
   refreshControls();
   emit('tree:render');

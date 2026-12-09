@@ -4,8 +4,7 @@ import { api, setStatus } from './api.js';
 import { confirmDiscardChanges } from './session.js';
 import { openBinnedNote, openNote, closeEditor } from './documents.js';
 import { on, emit, emitAsync } from './events.js';
-import { ancestorsOf } from './graph.js';
-import { selectOnly } from './selection.js';
+import { selection } from './selection.js';
 import { makeIcon } from './icons.js';
 import { typeInfo } from './types/index.js';
 
@@ -114,8 +113,8 @@ export async function restore(type, id) {
     const parent = type === 'note'
       ? (state.notes.find((n) => n.id === id) || {}).folder
       : (state.folders.find((f) => f.id === id) || {}).parent;
-    if (parent) [parent, ...ancestorsOf(parent)].forEach((folderId) => state.expanded.add(folderId));
-    selectOnly(type, id);
+    if (parent) selection.reveal(parent);
+    selection.selectOnly(type, id);
     emit('tree:render');
   }
   setStatus('Restored');
