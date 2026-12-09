@@ -9,9 +9,7 @@ final class TreeUiTest extends UiTestCase
     public function testNewFolderAndNoteInsideSelectedFolder(): void
     {
         $this->openApp();
-        $this->promptAnswer = 'Projects';
-        $this->clickCreate('folder');
-        $this->row('Projects')->waitFor();
+        $this->createFolderInline('Projects');
         $folder = Folder::get(name: 'Projects');
         $this->assertNull($folder->parentId);
 
@@ -43,12 +41,8 @@ final class TreeUiTest extends UiTestCase
     public function testNestedFoldersViaUi(): void
     {
         $this->openApp();
-        $this->promptAnswer = 'Outer';
-        $this->clickCreate('folder');
-        $this->row('Outer')->waitFor();
-        $this->promptAnswer = 'Inner';
-        $this->clickCreate('folder');
-        $this->row('Inner')->waitFor();
+        $this->createFolderInline('Outer');
+        $this->createFolderInline('Inner');
         $this->assertSame('Outer', Folder::get(name: 'Inner')->parent()->name);
     }
 
@@ -134,8 +128,8 @@ final class TreeUiTest extends UiTestCase
         $folder = Folder::create(owner: $this->user, name: 'Old');
         $this->openApp();
         $this->row('Old')->click();
-        $this->promptAnswer = 'Renamed';
         $this->page->click('#btn-rename');
+        $this->typeFolderName('Renamed');
         $this->row('Renamed')->waitFor();
         $folder->refreshFromDb();
         $this->assertSame('Renamed', $folder->name);

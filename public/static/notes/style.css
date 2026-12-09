@@ -195,6 +195,11 @@ button svg { display: block; }
 .menu button.menu-item.danger:hover, .menu button.menu-item.danger:focus-visible { background: var(--danger-surface); }
 .menu-separator { height: 1px; margin: 4px 0; background: var(--separator); }
 #tree .row:focus { outline: none; }
+#tree .row.editing { cursor: default; background-image: none; }
+#tree .edit-input {
+  flex: 1; min-width: 0; padding: 1px 4px; font: inherit; color: var(--text-strong); background: var(--surface-app);
+  border: 1px solid var(--link); border-radius: 3px; outline: none;
+}
 
 /* Toolbar separator and the sync scrolling toggle */
 .toolbar-separator { width: 1px; height: 20px; margin: 0 10px 0 14px; background: var(--separator); }

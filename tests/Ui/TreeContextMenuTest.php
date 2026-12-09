@@ -146,13 +146,13 @@ final class TreeContextMenuTest extends SelectionUiTestCase
     {
         $folder = Folder::create(owner: $this->user, name: 'Old');
         $this->openApp();
-        $this->promptAnswer = 'Renamed';
         $this->rightClick('Old');
 
         $this->page->click('#ctx-rename');
+        $this->typeFolderName('Renamed');
 
         $this->row('Renamed')->waitFor();
-        $this->assertSame(['prompt'], $this->dialogTypes());
+        $this->assertSame([], $this->dialogTypes());
         $folder->refreshFromDb();
         $this->assertSame('Renamed', $folder->name);
         $this->waitForMenuClosed();
@@ -312,7 +312,6 @@ final class TreeContextMenuTest extends SelectionUiTestCase
         Folder::create(owner: $this->user, name: 'F');
         $this->openApp();
         $this->row('F')->click();
-        $this->promptAnswer = 'Renamed';
         $this->openByKeyboard();
 
         $this->page->keyboard()->press('ArrowDown');
@@ -325,9 +324,10 @@ final class TreeContextMenuTest extends SelectionUiTestCase
         $this->assertSame('ctx-rename', $this->focusedId());
 
         $this->page->keyboard()->press('Enter');
+        $this->typeFolderName('Renamed');
 
         $this->row('Renamed')->waitFor();
-        $this->assertSame(['prompt'], $this->dialogTypes());
+        $this->assertSame([], $this->dialogTypes());
         $this->waitForMenuClosed();
     }
 

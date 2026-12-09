@@ -280,9 +280,7 @@ final class SidebarToggleUiTest extends UiTestCase
     {
         $this->openAppAt(600);
         $this->toggle()->click();
-        $this->promptAnswer = 'Fresh';
-        $this->clickCreate('folder');
-        $this->row('Fresh')->waitFor();
+        $this->createFolderInline('Fresh');
         $this->assertSidebarOpen('after create folder');
     }
 
@@ -292,8 +290,8 @@ final class SidebarToggleUiTest extends UiTestCase
         $this->openAppAt(600);
         $this->toggle()->click();
         $this->row('Old')->click();
-        $this->promptAnswer = 'Renamed';
         $this->page->click('#btn-rename');
+        $this->typeFolderName('Renamed');
         $this->row('Renamed')->waitFor();
         $this->assertSidebarOpen('after rename');
     }

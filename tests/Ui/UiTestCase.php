@@ -20,7 +20,7 @@ use Playwright\PlaywrightFactory;
  * opens a fresh browser context with one page.
  *
  * Dialogs are recorded in $dialogs as [type, message]. confirm() is accepted unless $dialogAccept is
- * false, prompt() is answered with $promptAnswer, beforeunload is always accepted.
+ * false, prompt() is dismissed (folder names are typed inline in the tree), beforeunload is always accepted.
  */
 abstract class UiTestCase extends TestCase
 {
@@ -46,7 +46,6 @@ abstract class UiTestCase extends TestCase
     /** @var list<array{0: string, 1: string}> */
     protected array $dialogs = [];
     protected bool $dialogAccept = true;
-    protected string $promptAnswer = '';
 
     /** Records client-side downloads (the library has no download API): see downloadText() in DownloadUiTest. */
     private const DOWNLOAD_SHIM = <<<'JS'
@@ -118,7 +117,6 @@ abstract class UiTestCase extends TestCase
         $this->user = User::create('alice', 'pw');
         $this->dialogs = [];
         $this->dialogAccept = true;
-        $this->promptAnswer = '';
 
         $this->context = self::$browser->newContext();
         $this->context->addInitScript(self::DOWNLOAD_SHIM);
@@ -127,7 +125,7 @@ abstract class UiTestCase extends TestCase
         $raw->events()->onDialog(function ($dialog): void {
             $this->dialogs[] = [$dialog->type(), $dialog->message()];
             if ($dialog->type() === 'prompt') {
-                $dialog->accept($this->promptAnswer);
+                $dialog->dismiss();
             } elseif ($this->dialogAccept || $dialog->type() === 'beforeunload') {
                 $dialog->accept();
             } else {
@@ -182,6 +180,23 @@ abstract class UiTestCase extends TestCase
         }
         $this->page->click('#btn-new');
         $this->page->click('#btn-new-' . $type);
+    }
+
+    /** Types a folder name into the inline input of the tree row (New folder or Rename) and presses Enter. */
+    protected function typeFolderName(string $name): void
+    {
+        $input = $this->page->locator('#tree .row input');
+        $input->waitFor();
+        $input->fill($name);
+        $this->page->keyboard()->press('Enter');
+    }
+
+    /** New folder from the create menu, then the name typed inline; waits until the folder row is rendered. */
+    protected function createFolderInline(string $name): void
+    {
+        $this->clickCreate('folder');
+        $this->typeFolderName($name);
+        $this->row($name)->waitFor();
     }
 
     protected function row(string $text): LocatorInterface

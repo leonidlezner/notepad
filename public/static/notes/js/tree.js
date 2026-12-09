@@ -1,22 +1,78 @@
-import { el, state } from './state.js';
+import { el, state, flags } from './state.js';
 import { draftIds } from './drafts.js';
 import { isSelected, selectOnly, pruneSelection, toggleSelection, selectRange } from './selection.js';
 import { isDirty, confirmDiscardChanges } from './session.js';
 import { refreshControls } from './controls.js';
 import { openNote } from './documents.js';
-import { on } from './events.js';
+import { on, emit } from './events.js';
 import { saveView } from './view-state.js';
 import { makeIcon } from './icons.js';
 import { typeInfo, knownType } from './types/index.js';
 import { setStatus } from './api.js';
 import { onDragStart, onDragEnd, onFolderDragOver, onDrop } from './dragdrop.js';
 
+// Removing the focused edit input fires a blur; the flag keeps that from committing the edit.
 export function renderTree() {
+  flags.treeRendering = true;
+  try {
+    drawTree();
+  } finally {
+    flags.treeRendering = false;
+  }
+}
+
+function makeEditRow(depth, icon, folderId) {
+  const li = document.createElement('li');
+  const row = document.createElement('div');
+  row.className = 'row editing';
+  row.style.setProperty('--depth', depth);
+  if (folderId) {
+    row.dataset.type = 'folder';
+    row.dataset.id = folderId;
+    if (isSelected('folder', folderId)) row.classList.add('selected');
+    state.visible.push({ type: 'folder', id: folderId });
+  }
+  const spacer = document.createElement('span');
+  spacer.className = 'chevron-spacer';
+  spacer.setAttribute('aria-hidden', 'true');
+  row.appendChild(spacer);
+  row.appendChild(makeIcon(icon));
+  const editing = state.editing;
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'edit-input';
+  input.maxLength = 255;
+  input.setAttribute('aria-label', 'Folder name');
+  if (editing.mode === 'create') input.placeholder = 'Folder name';
+  input.value = editing.value;
+  input.addEventListener('input', () => {
+    if (state.editing) state.editing.value = input.value;
+  });
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      emit('edit:commit');
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      emit('edit:cancel');
+    }
+  });
+  input.addEventListener('blur', () => {
+    if (!flags.treeRendering && state.editing) emit('edit:commit');
+  });
+  row.appendChild(input);
+  li.appendChild(row);
+  return { li, input };
+}
+
+function drawTree() {
   el.tree.textContent = '';
   state.visible = [];
   pruneSelection();
   saveView();
-  if (!state.folders.length && !state.notes.length) {
+  let editInput = null;
+  if (!state.folders.length && !state.notes.length && !state.editing) {
     const hint = document.createElement('div');
     hint.className = 'empty-tree';
     hint.textContent = 'No notes yet.';
@@ -31,9 +87,20 @@ export function renderTree() {
 
   const list = document.createElement('ul');
   const addLevel = (parentId, depth, container) => {
+    if (state.editing && state.editing.mode === 'create' && state.editing.parent === parentId) {
+      const made = makeEditRow(depth, 'folder');
+      container.appendChild(made.li);
+      editInput = made.input;
+    }
     state.folders.filter((f) => f.parent === parentId).forEach((folder) => {
       const open = state.expanded.has(folder.id);
-      container.appendChild(makeRow('folder', folder.id, folder.name, depth, false, open));
+      if (state.editing && state.editing.mode === 'rename' && state.editing.id === folder.id) {
+        const made = makeEditRow(depth, open ? 'folder-open' : 'folder', folder.id);
+        container.appendChild(made.li);
+        editInput = made.input;
+      } else {
+        container.appendChild(makeRow('folder', folder.id, folder.name, depth, false, open));
+      }
       if (open) addLevel(folder.id, depth + 1, container);
     });
     state.notes.filter((n) => n.folder === parentId).forEach((note) => {
@@ -42,6 +109,22 @@ export function renderTree() {
   };
   addLevel(null, 0, list);
   el.tree.appendChild(list);
+  focusEditInput(editInput);
+}
+
+// An edit whose row is not shown any more (folder gone, parent collapsed) is dropped silently.
+function focusEditInput(input) {
+  const editing = state.editing;
+  if (!editing) return;
+  if (!input) {
+    state.editing = null;
+    return;
+  }
+  input.focus();
+  if (editing.fresh && editing.mode === 'rename') input.select();
+  else input.setSelectionRange(input.value.length, input.value.length);
+  editing.fresh = false;
+  input.scrollIntoView({ block: 'nearest' });
 }
 
 function makeRow(type, id, text, depth, dirty, open, docType) {

@@ -67,7 +67,7 @@ The browser side (modules, tree and selection, layout, document types, saving an
 - UI: PHPUnit tests in `tests/Ui/` (testsuite `ui`, library `playwright-php/playwright`), headless Chromium against one `php -S` per process: `php bin/test-ui.php` runs the classes in 3 parallel workers, each on its own database `notebook_test_N` (about 410 tests, about 1.3 min); `vendor/bin/phpunit --testsuite ui` runs them in one process (about 3.5 min). `openApp()` opens the app through a session cookie; `login()` uses the real form. Plain `vendor/bin/phpunit` runs only the API suite. Run `vendor/bin/playwright-install chromium firefox` once (Node 20+ is needed for the Playwright bridge); one double-click test also runs in Firefox. Fixtures use PDO (`Db`, `Folder`, `Note`, `User` in `tests/Ui/`). The library has no download API, so an init script records client-side downloads; `waitForFunction` is replaced by polling `evaluate()` because the CSP blocks eval.
 - `php bin/test-changed.php [--run]` prints (or runs) the suites a change needs: documentation only needs none, frontend files only the UI suite, everything else both.
 - Pure unit tests without a database: `FolderGraphTest`, `BulkSelectionTest`, `TrashTest` (the bin's restore rules), and the node-run `ScrollMapTest` and `EventsTest`. UI tests wait for observable state (`settle()`, `waitForDialog()`); see `development.md`.
-- Not covered: the native `beforeunload` tab-close warning, and the F2 shortcut.
+- Not covered: the native `beforeunload` tab-close warning.
 - Never run two commands on the same test database at once. Strategy: `adr/0006-test-strategy.md`; pitfalls: `development.md`.
 
 ## Known gaps

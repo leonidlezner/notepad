@@ -141,24 +141,23 @@ final class CreateMenuTest extends UiTestCase
         $this->assertNull($feed->folderId);
     }
 
-    public function testNewFolderItemPromptsAndCreatesFolderAtRoot(): void
+    public function testNewFolderItemOpensInlineInputAndCreatesFolderAtRoot(): void
     {
         $this->openApp();
-        $this->promptAnswer = 'Projects';
 
         $this->clickCreate('folder');
+        $this->typeFolderName('Projects');
 
         $this->row('Projects')->waitFor();
-        $this->assertSame('prompt', $this->dialogTypes()[0] ?? null);
+        $this->assertSame([], $this->dialogTypes());
         $this->assertNull(Folder::get(name: 'Projects')->parentId);
     }
 
     public function testChoosingAnItemClosesTheMenu(): void
     {
         $this->openApp();
-        $this->promptAnswer = 'Projects';
-
         $this->clickCreate('folder');
+        $this->typeFolderName('Projects');
 
         $this->row('Projects')->waitFor();
         $this->assertSame('false', $this->expanded());
