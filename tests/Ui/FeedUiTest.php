@@ -45,15 +45,15 @@ final class FeedUiTest extends BinUiTestCase
     {
         $this->openApp();
 
-        $this->assertSame(1, $this->page->locator('#toolbar-create #btn-new-feed')->count());
-        $this->assertSame('New feed', $this->page->locator('#btn-new-feed')->getAttribute('aria-label'));
+        $this->assertSame(1, $this->page->locator('#toolbar-create #create-menu #btn-new-feed')->count());
+        $this->assertSame('New feed', trim($this->page->locator('#btn-new-feed')->textContent()));
     }
 
     public function testNewFeedIsUntitledEmptyAndOpened(): void
     {
         $this->openApp();
 
-        $this->page->click('#btn-new-feed');
+        $this->clickCreate('feed');
         $this->page->waitForFunction('document.getElementById("title").value === "Untitled"');
         $this->page->waitForSelector('#feed-text');
 

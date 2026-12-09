@@ -266,7 +266,7 @@ final class ScrollSyncUiTest extends UiTestCase
             '() => getComputedStyle(document.getElementById("btn-scroll-sync")).backgroundColor'
         );
         $plain = $this->page->evaluate(
-            '() => getComputedStyle(document.getElementById("btn-new-note")).backgroundColor'
+            '() => getComputedStyle(document.getElementById("btn-new")).backgroundColor'
         );
         $this->assertNotSame($plain, $highlighted, 'pressed sync button must look highlighted');
     }

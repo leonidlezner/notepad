@@ -216,7 +216,7 @@ final class MobilePreviewModeUiTest extends UiTestCase
             $this->page->click('#btn-sidebar');
             $this->page->waitForFunction('document.getElementById("sidebar").getClientRects().length > 0');
         }
-        $this->page->click('#btn-new-note');
+        $this->clickCreate('note');
         $this->page->waitForFunction('document.getElementById("title").value === "Untitled"');
         $this->page->settle();
 

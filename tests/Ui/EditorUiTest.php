@@ -9,7 +9,7 @@ final class EditorUiTest extends UiTestCase
     public function testNewNoteIsCreatedOnServerAndOpened(): void
     {
         $this->openApp();
-        $this->page->click('#btn-new-note');
+        $this->clickCreate('note');
         $this->page->waitForSelector('#editor:not([hidden])');
         $this->assertSame('Untitled', $this->page->inputValue('#title'));
         $this->assertSame(1, Note::count());

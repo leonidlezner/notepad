@@ -281,7 +281,7 @@ final class ViewModeUiTest extends UiTestCase
     public function testPreviewOnlyNewNoteSwitchesToSplitWithFocusedEditor(): void
     {
         $this->previewOnlyWithNote();
-        $this->page->click('#btn-new-note');
+        $this->clickCreate('note');
         $this->page->waitForFunction('document.getElementById("title").value === "Untitled"');
         $this->page->settle();
 
@@ -321,7 +321,7 @@ final class ViewModeUiTest extends UiTestCase
         $this->openNotes();
         $this->openNote('N');
         $this->page->click('#btn-view-editor');
-        $this->page->click('#btn-new-note');
+        $this->clickCreate('note');
         $this->page->waitForFunction('document.getElementById("title").value === "Untitled"');
         $this->page->settle();
 
@@ -338,7 +338,7 @@ final class ViewModeUiTest extends UiTestCase
     {
         $this->openNotes();
         $this->openNote('N');
-        $this->page->click('#btn-new-note');
+        $this->clickCreate('note');
         $this->page->waitForFunction('document.getElementById("title").value === "Untitled"');
         $this->page->settle();
 
@@ -349,7 +349,7 @@ final class ViewModeUiTest extends UiTestCase
     public function testPreviewOnlyNewNoteSwitchSurvivesReloadAndStaysSplit(): void
     {
         $this->previewOnlyWithNote();
-        $this->page->click('#btn-new-note');
+        $this->clickCreate('note');
         $this->page->waitForFunction('document.getElementById("title").value === "Untitled"');
         $this->page->settle();
         $this->assertSame('split', $this->storedMode());

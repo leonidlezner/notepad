@@ -11,11 +11,10 @@ final class ExcalidrawCreateUiTest extends ExcalidrawUiTestCase
     {
         $this->openApp();
 
-        $this->assertSame(1, $this->elementCount('#toolbar-create #btn-new-drawing'));
+        $this->assertSame(1, $this->elementCount('#toolbar-create #create-menu #btn-new-drawing'));
         $this->assertTrue($this->precedes('btn-new-note', 'btn-new-drawing'));
         $this->assertTrue($this->precedes('btn-new-drawing', 'btn-new-folder'));
-        $this->assertSame('New drawing', $this->page->locator('#btn-new-drawing')->getAttribute('aria-label'));
-        $this->assertSame('New drawing', $this->page->locator('#btn-new-drawing')->getAttribute('title'));
+        $this->assertSame('New drawing', trim($this->page->locator('#btn-new-drawing')->textContent()));
     }
 
     public function testNewDrawingInSelectedFolderIsUntitledAndOpened(): void
@@ -24,7 +23,7 @@ final class ExcalidrawCreateUiTest extends ExcalidrawUiTestCase
         $this->openApp();
         $this->row('F')->click();
 
-        $this->page->click('#btn-new-drawing');
+        $this->clickCreate('drawing');
         $this->page->waitForFunction('document.getElementById("title").value === "Untitled"');
         $this->page->waitForSelector(self::CANVAS);
 
@@ -41,7 +40,7 @@ final class ExcalidrawCreateUiTest extends ExcalidrawUiTestCase
     {
         $this->openApp();
 
-        $this->page->click('#btn-new-drawing');
+        $this->clickCreate('drawing');
         $this->page->waitForSelector(self::CANVAS);
 
         $this->assertNull(Note::get(title: 'Untitled')->folderId);
@@ -50,7 +49,7 @@ final class ExcalidrawCreateUiTest extends ExcalidrawUiTestCase
     public function testNewDrawingIsNotDirty(): void
     {
         $this->openApp();
-        $this->page->click('#btn-new-drawing');
+        $this->clickCreate('drawing');
         $this->page->waitForSelector(self::CANVAS);
         $this->settle();
 
@@ -70,7 +69,7 @@ final class ExcalidrawCreateUiTest extends ExcalidrawUiTestCase
         }
         JS);
 
-        $this->page->click('#btn-new-drawing');
+        $this->clickCreate('drawing');
         $this->page->waitForFunction('document.getElementById("status").textContent === "Could not create the document"');
 
         $this->assertSame(0, Note::count(title: 'Untitled'));

@@ -10,12 +10,12 @@ final class TreeUiTest extends UiTestCase
     {
         $this->openApp();
         $this->promptAnswer = 'Projects';
-        $this->page->click('#btn-new-folder');
+        $this->clickCreate('folder');
         $this->row('Projects')->waitFor();
         $folder = Folder::get(name: 'Projects');
         $this->assertNull($folder->parentId);
 
-        $this->page->click('#btn-new-note');
+        $this->clickCreate('note');
         $this->page->waitForSelector('#editor:not([hidden])');
         $this->assertSame($folder->id, Note::get()->folderId);
     }
@@ -27,7 +27,7 @@ final class TreeUiTest extends UiTestCase
         $this->openApp();
         $this->row('F')->locator('.icon-chevron')->click();
         $this->row('Existing')->click();
-        $this->page->click('#btn-new-note');
+        $this->clickCreate('note');
         $this->page->waitForFunction('document.querySelectorAll("#tree .row").length === 3');
         $this->assertSame(2, Note::count(folder: $folder));
     }
@@ -35,7 +35,7 @@ final class TreeUiTest extends UiTestCase
     public function testNewNoteWithoutSelectionGoesToRoot(): void
     {
         $this->openApp();
-        $this->page->click('#btn-new-note');
+        $this->clickCreate('note');
         $this->page->waitForSelector('#editor:not([hidden])');
         $this->assertNull(Note::get()->folderId);
     }
@@ -44,10 +44,10 @@ final class TreeUiTest extends UiTestCase
     {
         $this->openApp();
         $this->promptAnswer = 'Outer';
-        $this->page->click('#btn-new-folder');
+        $this->clickCreate('folder');
         $this->row('Outer')->waitFor();
         $this->promptAnswer = 'Inner';
-        $this->page->click('#btn-new-folder');
+        $this->clickCreate('folder');
         $this->row('Inner')->waitFor();
         $this->assertSame('Outer', Folder::get(name: 'Inner')->parent()->name);
     }
@@ -123,7 +123,7 @@ final class TreeUiTest extends UiTestCase
         $this->openApp();
         $this->row('F')->locator('.label')->click();
         $this->assertSame(0, $this->row('Inside')->count());
-        $this->page->click('#btn-new-note');
+        $this->clickCreate('note');
         $this->page->waitForSelector('#editor:not([hidden])');
         $this->assertSame(1, $this->row('Inside')->count());
         $this->assertSame(2, Note::count(folder: $folder));

@@ -171,6 +171,19 @@ abstract class UiTestCase extends TestCase
         $this->page->waitForSelector('#tree .row, #tree .empty-tree', ['state' => 'attached']);
     }
 
+    /**
+     * Creates a document from the "+" create menu (#btn-new): opens the menu, then chooses the item.
+     * $type is one of note, drawing, feed, folder (the item ids are #btn-new-$type).
+     */
+    protected function clickCreate(string $type): void
+    {
+        if (!in_array($type, ['note', 'drawing', 'feed', 'folder'], true)) {
+            throw new \InvalidArgumentException("unknown create type $type");
+        }
+        $this->page->click('#btn-new');
+        $this->page->click('#btn-new-' . $type);
+    }
+
     protected function row(string $text): LocatorInterface
     {
         return $this->page->locator('#tree .row')->filter(['hasText' => $text]);

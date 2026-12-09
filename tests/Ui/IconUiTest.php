@@ -8,8 +8,7 @@ final class IconUiTest extends UiTestCase
 {
     private const TOOLBAR = [
         ['#btn-save', 'Save'],
-        ['#btn-new-note', 'New note'],
-        ['#btn-new-folder', 'New folder'],
+        ['#btn-new', 'New'],
         ['#btn-rename', 'Rename'],
         ['#btn-delete', 'Delete'],
     ];

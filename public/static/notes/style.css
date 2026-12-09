@@ -180,6 +180,16 @@ button svg { display: block; }
   background: var(--error-surface); border-left: 3px solid var(--danger); border-radius: 3px;
 }
 
+/* Create menu */
+#create-menu {
+  position: fixed; z-index: 30; min-width: 180px; padding: 4px; display: flex; flex-direction: column;
+  background: var(--surface-raised); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 24px var(--shadow-card);
+}
+#create-menu[hidden] { display: none; }
+#toolbar #create-menu button { justify-content: flex-start; gap: 8px; padding: 6px 10px; border-color: transparent; background: transparent; text-align: left; }
+#toolbar #create-menu button:hover, #toolbar #create-menu button:focus-visible { background: var(--button-hover); }
+.menu-separator { height: 1px; margin: 4px 0; background: var(--separator); }
+
 /* Toolbar separator and the sync scrolling toggle */
 .toolbar-separator { width: 1px; height: 20px; margin: 0 10px 0 14px; background: var(--separator); }
 #btn-scroll-sync[aria-pressed=true] { background: var(--selected); border-color: var(--accent); color: var(--white); }
@@ -197,6 +207,7 @@ main { position: relative; }
   #toolbar > *, #toolbar-create > *, #toolbar-type > * { flex: none; }
   #toolbar .spacer { flex: 1 0 8px; }
   #toolbar button { min-width: 40px; min-height: 40px; }
+  #toolbar #create-menu button { min-height: 40px; }
   #btn-sidebar { position: sticky; left: 0; z-index: 1; background: var(--surface-raised); }
   #btn-sidebar[aria-pressed=true] { background: var(--selected); }
   #username, #toolbar #btn-view-split, #toolbar #btn-scroll-sync, .toolbar-separator:has(+ #btn-scroll-sync) { display: none; }
