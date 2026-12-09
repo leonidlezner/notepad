@@ -10,6 +10,7 @@ import { emitAsync } from './events.js';
 import { renderTree } from './tree.js';
 import { loadBin } from './bin.js';
 import { typeInfo } from './types/index.js';
+import { startCreate, startRename } from './inline-edit.js';
 
 export async function createDocument(type) {
   if (!confirmDiscardChanges()) return;
@@ -31,21 +32,8 @@ export async function createDocument(type) {
   }
 }
 
-export async function createFolder() {
-  const name = (prompt('Folder name:') || '').trim();
-  if (!name) return;
-  const parent = targetFolderId();
-  const result = await api('POST', '/api/folders/', { name, parent });
-  if (!result.ok) {
-    setStatus('Could not create the folder', true);
-    return;
-  }
-  state.folders.push(result.data);
-  if (parent) [parent, ...ancestorsOf(parent)].forEach((id) => state.expanded.add(id));
-  state.expanded.add(result.data.id);
-  selectOnly('folder', result.data.id);
-  refreshControls();
-  renderTree();
+export function createFolder() {
+  return startCreate(targetFolderId());
 }
 
 export async function renameSelected() {
@@ -56,20 +44,7 @@ export async function renameSelected() {
     el.title.select();
     return;
   }
-  const folder = state.folders.find((f) => f.id === sel.id);
-  if (!folder) {
-    await emitAsync('tree:reload');
-    return;
-  }
-  const name = (prompt('Folder name:', folder.name) || '').trim();
-  if (!name || name === folder.name) return;
-  const result = await api('PATCH', `/api/folders/${folder.id}/`, { name });
-  if (!result.ok) {
-    setStatus('Could not rename the folder', true);
-    return;
-  }
-  folder.name = result.data.name;
-  renderTree();
+  await startRename(sel.id);
 }
 
 function removeNotesLocally(ids) {

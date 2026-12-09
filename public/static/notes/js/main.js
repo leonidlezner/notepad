@@ -13,6 +13,7 @@ import { noteIdFromPath, arrivedAt, undoMove } from './note-url.js';
 import { restoreView, clearView } from './view-state.js';
 import { initCreateMenu } from './toolbar.js';
 import { initContextMenu } from './context-menu.js';
+import './inline-edit.js';
 import { initBin, loadBin } from './bin.js';
 import { initDividers } from './dividers.js';
 import { initSidebar, isOverlayOpen, closeOverlay } from './sidebar.js';
@@ -62,11 +63,8 @@ document.addEventListener('keydown', (event) => {
   } else if (event.key === 'Escape' && isOverlayOpen()) {
     closeOverlay();
   } else if (event.key === 'Escape') {
-    const inField = event.target.closest && event.target.closest('#title, .type-content');
+    const inField = event.target.closest && event.target.closest('#title, .type-content, #tree input');
     if (!inField) deselectAll();
-  } else if (event.key === 'F2') {
-    event.preventDefault();
-    void renameSelected();
   }
 });
 

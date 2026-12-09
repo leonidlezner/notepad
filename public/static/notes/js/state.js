@@ -33,6 +33,7 @@ export const state = {
   visible: [], // rows in render order, for Shift ranges
   drag: null, // { items } while dragging
   current: null, // { id, loadedAt, savedTitle, savedBody }
+  editing: null, // inline folder edit: { mode: 'rename' | 'create', id?, parent?, value, fresh }
 };
 
 export const flags = {
@@ -40,4 +41,5 @@ export const flags = {
   loggingOut: false,
   viewRestored: false,
   saving: false,
+  treeRendering: false,
 };

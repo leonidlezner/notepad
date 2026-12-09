@@ -23,7 +23,7 @@ export function initContextMenu() {
 
   el.tree.addEventListener('contextmenu', (event) => {
     const row = event.target.closest('.row');
-    if (!row) return;
+    if (!row || row.classList.contains('editing')) return;
     event.preventDefault();
     const { type, id } = row.dataset;
     if (!isSelected(type, id)) {

@@ -100,9 +100,9 @@ final class ServerUnreachableUiTest extends UiTestCase
     {
         $this->openApp();
         $this->page->page->clearPageErrors();
-        $this->promptAnswer = 'Docs';
         $this->goOffline();
         $this->clickCreate('folder');
+        $this->typeFolderName('Docs');
         $this->waitForStatus(self::UNREACHABLE, true);
         $this->assertNoPageErrors();
         $this->assertSame(0, Folder::count());
@@ -111,13 +111,12 @@ final class ServerUnreachableUiTest extends UiTestCase
     public function testNewFolderWorksAgainOnceServerIsReachable(): void
     {
         $this->openApp();
-        $this->promptAnswer = 'Docs';
         $this->goOffline();
         $this->clickCreate('folder');
+        $this->typeFolderName('Docs');
         $this->waitForStatus(self::UNREACHABLE, true);
         $this->goOnline();
-        $this->clickCreate('folder');
-        $this->row('Docs')->waitFor();
+        $this->createFolderInline('Docs');
         $this->assertSame(1, Folder::count());
     }
 
