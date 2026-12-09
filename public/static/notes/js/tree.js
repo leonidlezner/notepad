@@ -52,6 +52,7 @@ function makeRow(type, id, text, depth, dirty, open, docType) {
   row.dataset.type = type;
   row.dataset.id = id;
   row.draggable = true;
+  row.tabIndex = -1;
   state.visible.push({ type, id });
   if (isSelected(type, id)) row.classList.add('selected');
   if (type === 'folder') {

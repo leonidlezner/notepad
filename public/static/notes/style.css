@@ -180,15 +180,21 @@ button svg { display: block; }
   background: var(--error-surface); border-left: 3px solid var(--danger); border-radius: 3px;
 }
 
-/* Create menu */
-#create-menu {
+/* Popup menus (create menu, tree context menu) */
+.menu {
   position: fixed; z-index: 30; min-width: 180px; padding: 4px; display: flex; flex-direction: column;
   background: var(--surface-raised); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 24px var(--shadow-card);
 }
-#create-menu[hidden] { display: none; }
-#toolbar #create-menu button { justify-content: flex-start; gap: 8px; padding: 6px 10px; border-color: transparent; background: transparent; text-align: left; }
-#toolbar #create-menu button:hover, #toolbar #create-menu button:focus-visible { background: var(--button-hover); }
+.menu[hidden] { display: none; }
+.menu button.menu-item, #toolbar .menu button.menu-item {
+  display: flex; align-items: center; justify-content: flex-start; gap: 8px; padding: 6px 10px;
+  border-color: transparent; background: transparent; color: var(--text-icon); text-align: left;
+}
+.menu button.menu-item:hover, .menu button.menu-item:focus-visible, #toolbar .menu button.menu-item:hover, #toolbar .menu button.menu-item:focus-visible { background: var(--button-hover); }
+.menu button.menu-item.danger, #toolbar .menu button.menu-item.danger { color: var(--danger); }
+.menu button.menu-item.danger:hover, .menu button.menu-item.danger:focus-visible { background: var(--danger-surface); }
 .menu-separator { height: 1px; margin: 4px 0; background: var(--separator); }
+#tree .row:focus { outline: none; }
 
 /* Toolbar separator and the sync scrolling toggle */
 .toolbar-separator { width: 1px; height: 20px; margin: 0 10px 0 14px; background: var(--separator); }
@@ -207,7 +213,7 @@ main { position: relative; }
   #toolbar > *, #toolbar-create > *, #toolbar-type > * { flex: none; }
   #toolbar .spacer { flex: 1 0 8px; }
   #toolbar button { min-width: 40px; min-height: 40px; }
-  #toolbar #create-menu button { min-height: 40px; }
+  .menu button.menu-item, #toolbar .menu button.menu-item { min-height: 40px; }
   #btn-sidebar { position: sticky; left: 0; z-index: 1; background: var(--surface-raised); }
   #btn-sidebar[aria-pressed=true] { background: var(--selected); }
   #username, #toolbar #btn-view-split, #toolbar #btn-scroll-sync, .toolbar-separator:has(+ #btn-scroll-sync) { display: none; }

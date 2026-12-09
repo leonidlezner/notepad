@@ -17,6 +17,7 @@
 - **Scroll sync**: the editor and the preview scrolling together. The reference is the editor's first visible source line, mapped to a preview block through the `data-line-start` / `data-line-end` attributes of the rendered blocks.
 - **Sidebar**: the tree panel. Collapsible with the toolbar toggle; in the compact layout it is an overlay.
 - **Create menu**: the dropdown behind the toolbar's `+` button. It lists one entry per creatable document type and New folder, each with an icon and a label.
+- **Context menu**: the menu that opens on a right-click (or Menu key) on a tree row, with the actions that apply to the target: Rename and Delete for a single folder, Delete for anything else. It acts on the selection, like the toolbar buttons.
 - **Compact layout**: the layout below 768px window width: sidebar collapsed (overlay), Editor/Preview only (no split), larger tap targets. See `docs/adr/0008-compact-layout.md`.
 - **View mode**: which panes the note area shows: editor only, split (editor and preview) or preview only. Stored per user in `localStorage`; split is the default.
 - **Soft delete / Bin**: deleting a note or folder only marks it (`deleted_at`) and moves it to the bin; it disappears from the tree and every normal API route. The bin lists the top-level binned items. See `docs/adr/0010-soft-delete.md`.

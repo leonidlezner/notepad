@@ -12,6 +12,7 @@ import { renderTree } from './tree.js';
 import { noteIdFromPath, arrivedAt, undoMove } from './note-url.js';
 import { restoreView, clearView } from './view-state.js';
 import { initCreateMenu } from './toolbar.js';
+import { initContextMenu } from './context-menu.js';
 import { initBin, loadBin } from './bin.js';
 import { initDividers } from './dividers.js';
 import { initSidebar, isOverlayOpen, closeOverlay } from './sidebar.js';
@@ -111,6 +112,7 @@ el.logout.addEventListener('submit', (event) => {
 });
 
 initCreateMenu(createDocument, createFolder);
+initContextMenu();
 initSidebar();
 initBin();
 initDividers();
