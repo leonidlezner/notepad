@@ -26,7 +26,7 @@ export function createTreeSelection({ read, onChange = () => {} }) {
 
   const fingerprint = () => ({
     selection: `${[...selection.keys()].join('|')}#${anchor ? keyOf(anchor.type, anchor.id) : ''}`,
-    expanded: [...expanded].sort().join('|'),
+    expanded: [...expanded].sort((a, b) => a.localeCompare(b)).join('|'),
   });
 
   // Runs an intent; notifies once when the selection or the expanded folders differ afterwards.
