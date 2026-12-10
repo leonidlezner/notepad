@@ -2,6 +2,7 @@ import { el, state, flags } from './state.js';
 import { api, setStatus } from './api.js';
 import { draftIds, liveDraftIds, removeDraft, removeOrphanDrafts } from './drafts.js';
 import { selection } from './selection.js';
+import { model } from './model.js';
 import { onEdit, flushDraft, cancelAutosave, confirmDiscardChanges } from './session.js';
 import { refreshControls } from './controls.js';
 import { save } from './save.js';
@@ -25,8 +26,7 @@ async function loadTree() {
     setStatus('Could not load notes', true);
     return;
   }
-  state.folders = result.data.folders;
-  state.notes = result.data.notes;
+  model.load(result.data);
   removeOrphanDrafts();
   await loadBin();
   const urlNoteId = flags.viewRestored ? null : noteIdFromPath();

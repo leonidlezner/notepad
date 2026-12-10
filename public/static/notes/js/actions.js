@@ -1,13 +1,11 @@
 import { el, state } from './state.js';
 import { api, setStatus } from './api.js';
 import { draftIds, removeDraft } from './drafts.js';
-import { descendantFolderIds } from './graph.js';
+import { model } from './model.js';
 import { selection } from './selection.js';
 import { isDirty, confirmDiscardChanges, flushDraft } from './session.js';
-import { refreshControls } from './controls.js';
 import { openNote, closeEditor } from './documents.js';
 import { emitAsync } from './events.js';
-import { renderTree } from './tree.js';
 import { loadBin } from './bin.js';
 import { typeInfo } from './types/index.js';
 import { startCreate, startRename } from './inline-edit.js';
@@ -22,7 +20,7 @@ export async function createDocument(type) {
     return;
   }
   const note = result.data;
-  state.notes.push({ id: note.id, title: note.title, folder: note.folder, type: note.type });
+  model.addNote({ id: note.id, title: note.title, folder: note.folder, type: note.type });
   if (folderId) selection.reveal(folderId);
   selection.selectOnly('note', note.id);
   await openNote(note.id);
@@ -47,34 +45,28 @@ export async function renameSelected() {
   await startRename(sel.id);
 }
 
-function removeNotesLocally(ids) {
-  const idSet = new Set(ids);
-  if (state.current && idSet.has(state.current.id)) closeEditor();
+// What the editor and the drafts must forget when these notes are deleted.
+function forgetNotes(ids) {
+  if (state.current && ids.includes(state.current.id)) closeEditor();
   ids.forEach(removeDraft);
-  state.notes = state.notes.filter((n) => !idSet.has(n.id));
 }
 
 async function deleteSelection() {
   const items = selection.topLevel();
-  const folderIds = new Set();
-  items.filter((i) => i.type === 'folder').forEach((i) => descendantFolderIds(i.id).forEach((id) => folderIds.add(id)));
-  const noteIds = new Set(items.filter((i) => i.type === 'note').map((i) => i.id));
-  state.notes.filter((n) => folderIds.has(n.folder)).forEach((n) => noteIds.add(n.id));
-  const hasDrafts = draftIds().some((id) => noteIds.has(id)) || (state.current && noteIds.has(state.current.id) && isDirty());
+  const { noteIds, folderIds } = model.deleteScope(items);
+  const hasDrafts = draftIds().some((id) => noteIds.includes(id)) || (state.current && noteIds.includes(state.current.id) && isDirty());
   const warning = hasDrafts ? '\n\nSome of these notes have unsaved changes, which will be lost.' : '';
-  if (!confirm(`Move ${noteIds.size} item(s) and ${folderIds.size} folder(s) to the bin? This includes everything inside the selected folders.${warning}`)) return;
+  if (!confirm(`Move ${noteIds.length} item(s) and ${folderIds.length} folder(s) to the bin? This includes everything inside the selected folders.${warning}`)) return;
   const result = await api('POST', '/api/delete/', { items: items.map(({ type, id }) => ({ type, id })) });
   if (!result.ok) {
     setStatus('Could not delete the selected items', true);
     await emitAsync('tree:reload');
     return;
   }
-  removeNotesLocally([...noteIds]);
-  state.folders = state.folders.filter((f) => !folderIds.has(f.id));
+  forgetNotes(noteIds);
+  model.removeItems(items);
   await loadBin();
   selection.clear();
-  refreshControls();
-  renderTree();
 }
 
 export async function deleteSelected() {
@@ -85,7 +77,7 @@ export async function deleteSelected() {
   const sel = selection.anchor();
   if (!sel) return;
   if (sel.type === 'note') {
-    const note = state.notes.find((n) => n.id === sel.id);
+    const note = model.note(sel.id);
     if (!note) {
       await emitAsync('tree:reload');
       return;
@@ -96,9 +88,10 @@ export async function deleteSelected() {
       setStatus('Could not delete the note', true);
       return;
     }
-    removeNotesLocally([sel.id]);
+    forgetNotes([sel.id]);
+    model.removeItems([sel]);
   } else {
-    const folder = state.folders.find((f) => f.id === sel.id);
+    const folder = model.folder(sel.id);
     if (!folder) {
       await emitAsync('tree:reload');
       return;
@@ -116,12 +109,9 @@ export async function deleteSelected() {
       setStatus('Could not delete the folder', true);
       return;
     }
-    const folderIds = new Set(descendantFolderIds(sel.id));
-    removeNotesLocally(state.notes.filter((n) => folderIds.has(n.folder)).map((n) => n.id));
-    state.folders = state.folders.filter((f) => !folderIds.has(f.id));
+    forgetNotes(model.deleteScope([sel]).noteIds);
+    model.removeItems([sel]);
   }
   await loadBin();
   selection.clear();
-  refreshControls();
-  renderTree();
 }

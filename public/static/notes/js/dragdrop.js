@@ -1,9 +1,8 @@
 import { el, state } from './state.js';
 import { api, setStatus } from './api.js';
-import { descendantFolderIds } from './graph.js';
+import { model } from './model.js';
 import { selection } from './selection.js';
-import { refreshControls } from './controls.js';
-import { emit, emitAsync } from './events.js';
+import { emitAsync } from './events.js';
 
 export function onDragStart(event, type, id) {
   selection.ensure(type, id, { quiet: true });
@@ -32,9 +31,7 @@ export function onDragEnd() {
 }
 
 function canDropInto(folderId) {
-  if (!state.drag) return false;
-  if (folderId === null) return true;
-  return !state.drag.items.some((item) => item.type === 'folder' && descendantFolderIds(item.id).includes(folderId));
+  return !!state.drag && model.canDrop(state.drag.items, folderId);
 }
 
 export function onFolderDragOver(event, row, folderId) {
@@ -59,18 +56,8 @@ export async function onDrop(event, folderId) {
     await emitAsync('tree:reload');
     return;
   }
-  items.forEach((item) => {
-    if (item.type === 'folder') {
-      const folder = state.folders.find((f) => f.id === item.id);
-      if (folder) folder.parent = folderId;
-    } else {
-      const note = state.notes.find((n) => n.id === item.id);
-      if (note) note.folder = folderId;
-    }
-  });
+  model.moveItems(items, folderId);
   if (folderId) selection.reveal(folderId);
-  refreshControls();
-  emit('tree:render');
 }
 
 el.tree.addEventListener('dragover', (event) => {
