@@ -1,5 +1,6 @@
 import { state, flags, viewKey, expandedKey } from './state.js';
 import { selection } from './selection.js';
+import { model } from './model.js';
 
 // The open note and selection live in sessionStorage: they survive a reload but are not shared between tabs.
 // The expanded folders are a per-user preference in localStorage.
@@ -52,7 +53,7 @@ export function clearView() {
 export function restoreView(urlNoteId = null) {
   const view = readView() || {};
   flags.viewRestored = true;
-  const noteIds = new Set(state.notes.map((n) => n.id));
+  const noteIds = new Set(model.notes().map((n) => n.id));
   const list = (value) => (Array.isArray(value) ? value : []);
   const stored = typeof view.note === 'string' && noteIds.has(view.note) ? view.note : null;
   const noteId = urlNoteId ? (noteIds.has(urlNoteId) ? urlNoteId : null) : stored;

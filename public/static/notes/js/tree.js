@@ -1,6 +1,7 @@
 import { el, state, flags } from './state.js';
 import { draftIds } from './drafts.js';
 import { selection } from './selection.js';
+import { model } from './model.js';
 import { isDirty, confirmDiscardChanges } from './session.js';
 import { refreshControls } from './controls.js';
 import { openNote } from './documents.js';
@@ -69,7 +70,7 @@ function drawTree() {
   el.tree.textContent = '';
   saveView();
   let editInput = null;
-  if (!state.folders.length && !state.notes.length && !state.editing) {
+  if (!model.folders().length && !model.notes().length && !state.editing) {
     const hint = document.createElement('div');
     hint.className = 'empty-tree';
     hint.textContent = 'No notes yet.';
@@ -82,8 +83,8 @@ function drawTree() {
     else dirtyIds.delete(state.current.id);
   }
 
-  const folders = new Map(state.folders.map((f) => [f.id, f]));
-  const notes = new Map(state.notes.map((n) => [n.id, n]));
+  const folders = new Map(model.folders().map((f) => [f.id, f]));
+  const notes = new Map(model.notes().map((n) => [n.id, n]));
   const editing = state.editing;
   const list = document.createElement('ul');
   const addEditRow = (depth, icon, folderId) => {
@@ -193,7 +194,7 @@ function toggleFolder(id) {
 }
 
 async function onRowClick(type, id) {
-  const entry = type === 'note' ? state.notes.find((n) => n.id === id) : null;
+  const entry = type === 'note' ? model.note(id) : null;
   if (entry && !knownType(entry.type)) {
     setStatus('Unsupported document type', true);
     return;
@@ -205,6 +206,10 @@ async function onRowClick(type, id) {
 }
 
 on('tree:render', renderTree);
+// Before the first load is restored main.js draws the tree itself.
+on('model:changed', () => {
+  if (flags.viewRestored) rerender();
+});
 on('selection:changed', ({ quiet }) => {
   if (quiet) {
     el.tree.querySelectorAll('.row').forEach((row) => {

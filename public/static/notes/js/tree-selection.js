@@ -2,19 +2,9 @@
 // Pure: no DOM, storage or events, so it runs under node. `read()` returns the current { folders, notes }; the order of
 // both lists is the render order. `onChange({ selection, expanded, quiet })` (the new selection items and expanded ids)
 // is called synchronously after an intent that changed something; queries never call it.
-const keyOf = (type, id) => `${type}:${id}`;
+import { ancestorsOf } from './tree-graph.js';
 
-function ancestorsOf(folders, folderId) {
-  const ids = [];
-  const seen = new Set([folderId]);
-  let folder = folders.find((f) => f.id === folderId);
-  while (folder && folder.parent && !seen.has(folder.parent)) {
-    seen.add(folder.parent);
-    ids.push(folder.parent);
-    folder = folders.find((f) => f.id === folder.parent);
-  }
-  return ids;
-}
+const keyOf = (type, id) => `${type}:${id}`;
 
 export function createTreeSelection({ read, onChange = () => {} }) {
   let selection = new Map(); // key -> { type, id }

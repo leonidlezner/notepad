@@ -24,8 +24,6 @@ export const el = {
 };
 
 export const state = {
-  folders: [],
-  notes: [],
   bin: { folders: [], notes: [] }, // top-level entries of the bin
   drag: null, // { items } while dragging
   current: null, // { id, loadedAt, savedTitle, savedBody }

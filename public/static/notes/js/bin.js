@@ -5,6 +5,7 @@ import { confirmDiscardChanges } from './session.js';
 import { openBinnedNote, openNote, closeEditor } from './documents.js';
 import { on, emit, emitAsync } from './events.js';
 import { selection } from './selection.js';
+import { model } from './model.js';
 import { makeIcon } from './icons.js';
 import { typeInfo } from './types/index.js';
 
@@ -106,13 +107,13 @@ export async function restore(type, id) {
     return;
   }
   await emitAsync('tree:reload');
-  if (openId && state.notes.some((n) => n.id === openId)) {
+  if (openId && model.note(openId)) {
     state.current = null;
     await openNote(openId, 'replace');
   } else {
     const parent = type === 'note'
-      ? (state.notes.find((n) => n.id === id) || {}).folder
-      : (state.folders.find((f) => f.id === id) || {}).parent;
+      ? (model.note(id) || {}).folder
+      : (model.folder(id) || {}).parent;
     if (parent) selection.reveal(parent);
     selection.selectOnly(type, id);
     emit('tree:render');

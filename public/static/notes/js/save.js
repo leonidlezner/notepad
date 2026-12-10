@@ -5,6 +5,7 @@ import { content } from './type-host.js';
 import { isDirty, flushDraft } from './session.js';
 import { refreshControls } from './controls.js';
 import { emit } from './events.js';
+import { model } from './model.js';
 
 export async function save(force = false) {
   const c = state.current;
@@ -39,8 +40,7 @@ export async function save(force = false) {
   c.savedTitle = note.title;
   c.savedBody = note.body;
   if (el.title.value === sent.title) el.title.value = note.title;
-  const entry = state.notes.find((n) => n.id === note.id);
-  if (entry) entry.title = note.title;
+  model.setNote(note.id, { title: note.title });
   flushDraft();
   setStatus('Saved');
   refreshControls();

@@ -4,11 +4,8 @@ import { state } from './state.js';
 import { api, setStatus } from './api.js';
 import { on, emitAsync } from './events.js';
 import { selection } from './selection.js';
-import { refreshControls } from './controls.js';
+import { model } from './model.js';
 import { renderTree } from './tree.js';
-
-// Same order as the server: by name, ties keep their (creation) order.
-const sortFolders = () => state.folders.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 
 const showFolder = (id) => {
   const row = document.querySelector(`#tree .row[data-type="folder"][data-id="${CSS.escape(id)}"]`);
@@ -24,7 +21,7 @@ async function settleOpenEdit() {
 
 export async function startRename(folderId) {
   await settleOpenEdit();
-  const folder = state.folders.find((f) => f.id === folderId);
+  const folder = model.folder(folderId);
   if (!folder) {
     await emitAsync('tree:reload');
     return;
@@ -61,16 +58,14 @@ async function commit() {
 }
 
 async function commitRename(id, name) {
-  const folder = state.folders.find((f) => f.id === id);
+  const folder = model.folder(id);
   if (!folder || !name || name === folder.name) {
     renderTree();
     return;
   }
   const result = await api('PATCH', `/api/folders/${folder.id}/`, { name });
-  if (result.ok) {
-    folder.name = result.data.name;
-    sortFolders();
-  } else setStatus('Could not rename the folder', true);
+  if (result.ok) model.renameFolder(folder.id, result.data.name);
+  else setStatus('Could not rename the folder', true);
   renderTree();
   showFolder(folder.id);
 }
@@ -86,12 +81,9 @@ async function commitCreate(parent, name) {
     renderTree();
     return;
   }
-  state.folders.push(result.data);
-  sortFolders();
+  model.addFolder(result.data);
   selection.reveal(result.data.id);
   selection.selectOnly('folder', result.data.id);
-  refreshControls();
-  renderTree();
   showFolder(result.data.id);
 }
 
