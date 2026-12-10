@@ -1,5 +1,5 @@
 // A note has its own URL, /notes/<id>/. The page title follows the open note.
-import { state, el } from './state.js';
+import { el } from './state.js';
 
 const pathPattern = /^\/notes\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/$/i;
 
@@ -12,9 +12,9 @@ function pathFor(id) {
   return id ? `/notes/${id}/` : '/';
 }
 
-// mode: 'push' adds a history entry, 'replace' rewrites the current one, 'none' leaves the URL alone (popstate already moved it).
-export function syncUrl(mode) {
-  const path = pathFor(state.current ? state.current.id : null);
+// `id` is the open note (null: none). mode: 'push' adds a history entry, 'replace' rewrites the current one, 'none' leaves the URL alone (popstate already moved it).
+export function syncUrl(mode, id) {
+  const path = pathFor(id);
   if (mode === 'none' || location.pathname === path) return;
   if (mode === 'push') history.pushState({ i: index() + 1 }, '', path);
   else history.replaceState({ i: index() }, '', path);
@@ -40,6 +40,6 @@ export function undoMove(delta) {
   history.go(-delta);
 }
 
-export function updateTitle() {
-  document.title = state.current ? `${el.title.value.trim() || 'Untitled'} – Notebook` : 'Notebook';
+export function updateTitle(open) {
+  document.title = open ? `${el.title.value.trim() || 'Untitled'} – Notebook` : 'Notebook';
 }

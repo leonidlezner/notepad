@@ -62,7 +62,7 @@ See the Layout section of `project-overview.md`. Adding an API area: a controlle
 - **`.gitignore` anchors `/vendor/`** (Composer). An unanchored `vendor/` also matched `public/static/notes/vendor/`, and files there had to be force-added.
 - **Naming trap: `type`.** The bulk routes use `type` for the item kind (`note`/`folder`), notes have a document `type` (`markdown`/`excalidraw`). In frontend code that mixes both (selection items, bin entries) the document type is called `docType`.
 - **Create CodeMirror one frame before giving it a document.** A CodeMirror that receives a long document in the same task it was created in estimates its height badly, and scroll positions drift while it measures (the scroll-sync tests catch it). `mountType` in `type-host.js` waits a frame after mounting a module.
-- **Open requests are last-request-wins** (`openRequest` in `documents.js`). New code that awaits the API and then changes the editor must check it is still the latest request.
+- **Open requests are last-request-wins** (the request counter in `open-document.js`). New code that awaits the API and then changes the editor must check it is still the latest request.
 - **After editing `tools/codemirror/entry.js`** run `cd tools/codemirror && npm run build` and commit the rebuilt `public/static/notes/vendor/codemirror.bundle.js`. The editor languages and the preview highlighter share one language table there.
 - **Timeouts or hangs in all UI tests usually mean machine load**, not a bug (load averages above 20 made full runs hang for 25 minutes). Check `uptime`, wait, and re-run.
 - **macOS shell:** there is no `timeout` command (use `perl -e 'alarm N; exec @ARGV' cmd`), and `sed -i` needs `-i ''`.

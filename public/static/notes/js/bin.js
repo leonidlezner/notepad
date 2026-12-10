@@ -1,8 +1,7 @@
 // The bin: the lower part of the sidebar lists the top-level deleted items. Notes open read-only; items can be restored.
 import { el, state, binKey } from './state.js';
 import { api, setStatus } from './api.js';
-import { confirmDiscardChanges } from './session.js';
-import { openBinnedNote, openNote, closeEditor } from './documents.js';
+import { doc } from './document.js';
 import { on, emit, emitAsync } from './events.js';
 import { selection } from './selection.js';
 import { model } from './model.js';
@@ -65,7 +64,7 @@ export function renderBin() {
     row.className = 'bin-row';
     row.dataset.type = item.type;
     row.dataset.id = item.id;
-    if (item.type === 'note' && state.current && state.current.binned && state.current.id === item.id) row.classList.add('selected');
+    if (item.type === 'note' && doc.current() && doc.current().binned && doc.current().id === item.id) row.classList.add('selected');
     row.appendChild(makeIcon(item.type === 'note' ? typeInfo(item.docType).icon : 'folder', ''));
     const label = document.createElement('span');
     label.className = 'label';
@@ -94,12 +93,14 @@ export async function loadBin() {
 
 async function onRowClick(item) {
   if (item.type !== 'note') return;
-  if (!(state.current && state.current.id === item.id) && !confirmDiscardChanges()) return;
-  await openBinnedNote(item.id);
+  const open = doc.current();
+  if (!(open && open.id === item.id) && !doc.confirmDiscard().ok) return;
+  await doc.openBinned(item.id);
 }
 
 export async function restore(type, id) {
-  const openId = state.current && state.current.binned ? state.current.id : null;
+  const open = doc.current();
+  const openId = open && open.binned ? open.id : null;
   const result = await api('POST', '/api/bin/restore/', { type, id });
   if (!result.ok) {
     setStatus(result.status === 404 ? 'Item not found in the bin' : 'Could not restore', true);
@@ -108,8 +109,7 @@ export async function restore(type, id) {
   }
   await emitAsync('tree:reload');
   if (openId && model.note(openId)) {
-    state.current = null;
-    await openNote(openId, 'replace');
+    await doc.open(openId, { nav: 'replace' });
   } else {
     const parent = type === 'note'
       ? (model.note(id) || {}).folder
@@ -129,8 +129,8 @@ async function emptyBin() {
     setStatus('Could not empty the bin', true);
     return;
   }
-  if (state.current && state.current.binned) {
-    closeEditor();
+  if (doc.current() && doc.current().binned) {
+    doc.close();
     emit('tree:render');
   }
   await loadBin();
@@ -151,7 +151,8 @@ export function initBin() {
     renderBin();
   });
   el.restoreOpen.addEventListener('click', () => {
-    if (state.current && state.current.binned) void restore('note', state.current.id);
+    const open = doc.current();
+    if (open && open.binned) void restore('note', open.id);
   });
   el.emptyBin.addEventListener('click', emptyBin);
   el.binDivider.addEventListener('mousedown', (event) => {

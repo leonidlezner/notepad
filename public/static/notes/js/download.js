@@ -1,4 +1,5 @@
-import { el, state } from './state.js';
+import { el } from './state.js';
+import { doc } from './document.js';
 import { activeDownload } from './type-host.js';
 
 // A title that already ends in a short extension (report.txt) is used as the file name.
@@ -31,7 +32,7 @@ export function fileNameFor(title, extension = 'md') {
 }
 
 export function downloadNote() {
-  const file = state.current && activeDownload();
+  const file = doc.current() && activeDownload();
   if (!file) return;
   const blob = new Blob([file.content], { type: file.mime });
   const link = document.createElement('a');

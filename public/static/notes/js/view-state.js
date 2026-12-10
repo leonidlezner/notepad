@@ -1,6 +1,7 @@
-import { state, flags, viewKey, expandedKey } from './state.js';
+import { flags, viewKey, expandedKey } from './state.js';
 import { selection } from './selection.js';
 import { model } from './model.js';
+import { doc } from './document.js';
 
 // The open note and selection live in sessionStorage: they survive a reload but are not shared between tabs.
 // The expanded folders are a per-user preference in localStorage.
@@ -11,7 +12,7 @@ export function saveView() {
     const view = {
       selection: snapshot.selection,
       anchor: snapshot.anchor,
-      note: state.current ? state.current.id : null,
+      note: doc.current() ? doc.current().id : null,
     };
     if (!view.selection.length && !view.note) sessionStorage.removeItem(viewKey);
     else sessionStorage.setItem(viewKey, JSON.stringify(view));

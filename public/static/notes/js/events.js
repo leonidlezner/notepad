@@ -2,7 +2,7 @@
 // does it, which keeps the imports acyclic (it replaces the old `hooks` object).
 //
 // Events in use:
-//   document:edited  the title or the content of the open document changed       (type modules -> session.js)
+//   document:edited  the title or the content of the open document changed       (type modules -> document.js)
 //   controls:refresh toolbar buttons should be re-evaluated                       (anyone -> controls.js)
 //   tree:render      the tree should be drawn again from the current state        (anyone -> tree.js)
 //   tree:reload      the tree and the bin should be loaded from the server again  (anyone -> main.js, use emitAsync)
