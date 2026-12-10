@@ -12,11 +12,10 @@ import { noteIdFromPath, arrivedAt, undoMove } from './note-url.js';
 import { restoreView, clearView } from './view-state.js';
 import { initCreateMenu } from './toolbar.js';
 import { initContextMenu } from './context-menu.js';
-import './inline-edit.js';
 import { initBin, loadBin } from './bin.js';
 import { initDividers } from './dividers.js';
 import { initSidebar, isOverlayOpen, closeOverlay } from './sidebar.js';
-import { createDocument, createFolder, renameSelected, deleteSelected } from './actions.js';
+import { ops } from './operations.js';
 
 async function loadTree() {
   const result = await api('GET', '/api/tree/');
@@ -41,8 +40,8 @@ on('tree:reload', loadTree);
 el.title.addEventListener('input', () => emit('document:edited'));
 el.save.addEventListener('click', () => void doc.save());
 el.download.addEventListener('click', downloadNote);
-el.rename.addEventListener('click', renameSelected);
-el.del.addEventListener('click', deleteSelected);
+el.rename.addEventListener('click', () => void ops.renameSelected());
+el.del.addEventListener('click', () => void ops.deleteSelected());
 
 function deselectAll() {
   selection.clear();
@@ -104,10 +103,10 @@ el.logout.addEventListener('submit', (event) => {
   clearView();
 });
 
-initCreateMenu(createDocument, createFolder);
+initCreateMenu(ops.createDocument, ops.createFolder);
 initContextMenu();
 initSidebar();
-initBin();
+initBin({ restore: ops.restore, emptyBin: ops.emptyBin });
 initDividers();
 refreshControls();
 void loadTree();

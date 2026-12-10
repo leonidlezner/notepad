@@ -7,6 +7,9 @@
 //   tree:render      the tree should be drawn again from the current state        (anyone -> tree.js)
 //   tree:reload      the tree and the bin should be loaded from the server again  (anyone -> main.js, use emitAsync)
 //   bin:render       the bin list should be drawn again                           (anyone -> bin.js)
+//   model:changed        the folders or notes changed                             (model.js -> tree.js)
+//   selection:changed    the selection or the expanded folders changed            (selection.js -> tree.js)
+//   operations:changed   the inline edit session started or ended                 (operations.js -> tree.js)
 const listeners = new Map(); // event name -> list of { listener }
 
 const snapshot = (name) => [...(listeners.get(name) || [])];
