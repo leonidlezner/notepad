@@ -2,6 +2,7 @@
 
 - **Selection**: the set of tree items (folders and notes) currently highlighted. Built with a plain click (one item), Cmd/Ctrl-click (toggle), Shift-click (range) and Escape (clear).
 - **Anchor**: the last item clicked without Shift. It is the start of a Shift range and the target for New note and New folder.
+- **Open document**: the one document currently in the editor, with its saved version, its unsaved changes (dirty state), its autosaved draft and whether it is a binned, read-only note. There is at most one; opening another replaces it after the discard prompt.
 - **Reveal**: expanding a folder and all its ancestors so that an item inside it is visible in the tree.
 - **Top-level items**: the selected items that are not inside another selected folder. Move and delete act on these, because a folder carries its contents.
 - **Move**: changing a note's folder or a folder's parent by drag and drop. A move is not an edit: a note's `updated_at` stays the same.

@@ -1,13 +1,11 @@
-import { el, state, flags } from './state.js';
+import { el, flags } from './state.js';
 import { api, setStatus } from './api.js';
 import { draftIds, liveDraftIds, removeDraft, removeOrphanDrafts } from './drafts.js';
 import { selection } from './selection.js';
 import { model } from './model.js';
-import { onEdit, flushDraft, cancelAutosave, confirmDiscardChanges } from './session.js';
 import { refreshControls } from './controls.js';
-import { save } from './save.js';
-import { openNote, closeEditor, cancelPendingOpen } from './documents.js';
-import { on } from './events.js';
+import { doc } from './document.js';
+import { on, emit } from './events.js';
 import { downloadNote } from './download.js';
 import { renderTree } from './tree.js';
 import { noteIdFromPath, arrivedAt, undoMove } from './note-url.js';
@@ -26,21 +24,22 @@ async function loadTree() {
     setStatus('Could not load notes', true);
     return;
   }
+  // The bin first: loading the model redraws the tree, which must not show a state the bin has not caught up with.
+  await loadBin();
   model.load(result.data);
   removeOrphanDrafts();
-  await loadBin();
   const urlNoteId = flags.viewRestored ? null : noteIdFromPath();
   const restoreNoteId = flags.viewRestored ? null : restoreView(urlNoteId);
   renderTree();
   refreshControls();
-  if (restoreNoteId) await openNote(restoreNoteId, 'replace');
-  else if (urlNoteId) await openNote(urlNoteId, 'replace');
+  if (restoreNoteId) await doc.open(restoreNoteId, { nav: 'replace' });
+  else if (urlNoteId) await doc.open(urlNoteId, { nav: 'replace' });
 }
 
 on('tree:reload', loadTree);
 
-el.title.addEventListener('input', onEdit);
-el.save.addEventListener('click', () => save());
+el.title.addEventListener('input', () => emit('document:edited'));
+el.save.addEventListener('click', () => void doc.save());
 el.download.addEventListener('click', downloadNote);
 el.rename.addEventListener('click', renameSelected);
 el.del.addEventListener('click', deleteSelected);
@@ -56,7 +55,7 @@ el.tree.addEventListener('click', (event) => {
 document.addEventListener('keydown', (event) => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
     event.preventDefault();
-    void save();
+    void doc.save();
   } else if (event.key === 'Escape' && isOverlayOpen()) {
     closeOverlay();
   } else if (event.key === 'Escape') {
@@ -66,26 +65,26 @@ document.addEventListener('keydown', (event) => {
 });
 
 window.addEventListener('popstate', async () => {
-  cancelPendingOpen();
+  doc.cancelPending();
   const moved = arrivedAt();
   const id = noteIdFromPath();
-  const currentId = state.current ? state.current.id : null;
+  const currentId = doc.current() ? doc.current().id : null;
   if (id === currentId) return;
-  if (!confirmDiscardChanges()) {
+  if (!doc.confirmDiscard().ok) {
     undoMove(moved);
     return;
   }
   if (!id) {
-    closeEditor();
+    doc.close();
     renderTree();
     return;
   }
-  await openNote(id, 'none');
+  await doc.open(id, { nav: 'none' });
 });
 
 window.addEventListener('beforeunload', (event) => {
   if (flags.loggingOut) return;
-  flushDraft();
+  doc.flushDraft();
   if (liveDraftIds().length) {
     event.preventDefault();
     event.returnValue = '';
@@ -93,7 +92,7 @@ window.addEventListener('beforeunload', (event) => {
 });
 
 el.logout.addEventListener('submit', (event) => {
-  flushDraft();
+  doc.flushDraft();
   const ids = draftIds();
   const live = liveDraftIds();
   if (live.length && !confirm(`You have ${live.length} unsaved draft(s) in this browser. They will be deleted when you log out.\n\nLog out anyway?`)) {
@@ -101,7 +100,6 @@ el.logout.addEventListener('submit', (event) => {
     return;
   }
   flags.loggingOut = true;
-  cancelAutosave();
   ids.forEach(removeDraft);
   clearView();
 });

@@ -2,9 +2,8 @@ import { el, state, flags } from './state.js';
 import { draftIds } from './drafts.js';
 import { selection } from './selection.js';
 import { model } from './model.js';
-import { isDirty, confirmDiscardChanges } from './session.js';
+import { doc } from './document.js';
 import { refreshControls } from './controls.js';
-import { openNote } from './documents.js';
 import { on, emit } from './events.js';
 import { saveView } from './view-state.js';
 import { makeIcon } from './icons.js';
@@ -78,9 +77,10 @@ function drawTree() {
     return;
   }
   const dirtyIds = new Set(draftIds());
-  if (state.current) {
-    if (isDirty()) dirtyIds.add(state.current.id);
-    else dirtyIds.delete(state.current.id);
+  const open = doc.current();
+  if (open) {
+    if (doc.isDirty()) dirtyIds.add(open.id);
+    else dirtyIds.delete(open.id);
   }
 
   const folders = new Map(model.folders().map((f) => [f.id, f]));
@@ -199,10 +199,11 @@ async function onRowClick(type, id) {
     setStatus('Unsupported document type', true);
     return;
   }
-  const opensOtherNote = type === 'note' && !(state.current && state.current.id === id);
-  if (opensOtherNote && !confirmDiscardChanges()) return;
+  const open = doc.current();
+  const opensOtherNote = type === 'note' && !(open && open.id === id);
+  if (opensOtherNote && !doc.confirmDiscard().ok) return;
   selection.selectOnly(type, id);
-  if (type === 'note') await openNote(id);
+  if (type === 'note') await doc.open(id);
 }
 
 on('tree:render', renderTree);

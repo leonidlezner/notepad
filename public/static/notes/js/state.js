@@ -26,14 +26,11 @@ export const el = {
 export const state = {
   bin: { folders: [], notes: [] }, // top-level entries of the bin
   drag: null, // { items } while dragging
-  current: null, // { id, loadedAt, savedTitle, savedBody }
   editing: null, // inline folder edit: { mode: 'rename' | 'create', id?, parent?, value, fresh }
 };
 
 export const flags = {
-  lastDirty: false,
   loggingOut: false,
   viewRestored: false,
-  saving: false,
   treeRendering: false,
 };

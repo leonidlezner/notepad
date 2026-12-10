@@ -1,21 +1,20 @@
-import { el, state } from './state.js';
+import { el } from './state.js';
 import { api, setStatus } from './api.js';
 import { draftIds, removeDraft } from './drafts.js';
 import { model } from './model.js';
 import { selection } from './selection.js';
-import { isDirty, confirmDiscardChanges, flushDraft } from './session.js';
-import { openNote, closeEditor } from './documents.js';
+import { doc } from './document.js';
 import { emitAsync } from './events.js';
 import { loadBin } from './bin.js';
 import { typeInfo } from './types/index.js';
 import { startCreate, startRename } from './inline-edit.js';
 
 export async function createDocument(type) {
-  if (!confirmDiscardChanges()) return;
+  if (!doc.confirmDiscard().ok) return;
   const folderId = selection.targetFolder();
   const result = await api('POST', '/api/notes/', { folder: folderId, type });
   if (!result.ok) {
-    flushDraft();
+    doc.flushDraft();
     setStatus('Could not create the document', true);
     return;
   }
@@ -23,7 +22,7 @@ export async function createDocument(type) {
   model.addNote({ id: note.id, title: note.title, folder: note.folder, type: note.type });
   if (folderId) selection.reveal(folderId);
   selection.selectOnly('note', note.id);
-  await openNote(note.id);
+  await doc.open(note.id);
   if (!el.editor.contains(document.activeElement)) {
     el.title.focus();
     el.title.select();
@@ -47,14 +46,15 @@ export async function renameSelected() {
 
 // What the editor and the drafts must forget when these notes are deleted.
 function forgetNotes(ids) {
-  if (state.current && ids.includes(state.current.id)) closeEditor();
+  const open = doc.current();
+  if (open && ids.includes(open.id)) doc.close();
   ids.forEach(removeDraft);
 }
 
 async function deleteSelection() {
   const items = selection.topLevel();
   const { noteIds, folderIds } = model.deleteScope(items);
-  const hasDrafts = draftIds().some((id) => noteIds.includes(id)) || (state.current && noteIds.includes(state.current.id) && isDirty());
+  const hasDrafts = draftIds().some((id) => noteIds.includes(id)) || (doc.current() && noteIds.includes(doc.current().id) && doc.isDirty());
   const warning = hasDrafts ? '\n\nSome of these notes have unsaved changes, which will be lost.' : '';
   if (!confirm(`Move ${noteIds.length} item(s) and ${folderIds.length} folder(s) to the bin? This includes everything inside the selected folders.${warning}`)) return;
   const result = await api('POST', '/api/delete/', { items: items.map(({ type, id }) => ({ type, id })) });
