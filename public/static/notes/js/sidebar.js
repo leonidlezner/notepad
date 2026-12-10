@@ -1,18 +1,11 @@
 // The sidebar (tree) can be collapsed. Wide layout: the choice is a per-user preference in localStorage and the sidebar
 // pushes the content. Compact layout: it is collapsed after every load and opens as an overlay, never stored.
-import { el, sidebarKey } from './state.js';
+import { el } from './state.js';
+import { prefs } from './prefs.js';
 import { isCompact, onLayoutChange } from './layout.js';
 
-let wideCollapsed = readCollapsed();
+let wideCollapsed = prefs.sidebarCollapsed.get();
 let overlayOpen = false;
-
-function readCollapsed() {
-  try {
-    return localStorage.getItem(sidebarKey) === 'collapsed';
-  } catch {
-    return false;
-  }
-}
 
 function collapsed() {
   return isCompact() ? !overlayOpen : wideCollapsed;
@@ -49,9 +42,7 @@ function toggle() {
     return;
   }
   wideCollapsed = !wideCollapsed;
-  try {
-    localStorage.setItem(sidebarKey, wideCollapsed ? 'collapsed' : 'open');
-  } catch { /* the choice just won't be remembered */ }
+  prefs.sidebarCollapsed.set(wideCollapsed);
   show();
 }
 

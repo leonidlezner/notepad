@@ -1,24 +1,15 @@
 // Keeps the editor and the preview scrolled to the same place, in both directions.
 // The first visible source line of the editor is the reference; the preview block that came from it is aligned to
 // the top of the preview, interpolated inside long blocks. Without a block map the scroll percentage is used.
-import { userId } from './state.js';
+import { prefs } from './prefs.js';
 import { previewTopForLine, lineForPreviewTop, scrollFraction, scrollTopForFraction } from './scroll-map.js';
 
-const storageKey = `notebook:${userId}:scroll-sync`;
 const QUIET_MS = 150;
-
-function readEnabled() {
-  try {
-    return localStorage.getItem(storageKey) !== '0';
-  } catch {
-    return true;
-  }
-}
 
 // One instance per Markdown editor. `onToggle` runs when sync scrolling is switched on or off (so the toolbar button
 // can follow).
 export function createScrollSync(editor, previewPane, onChange) {
-  let enabled = readEnabled();
+  let enabled = prefs.scrollSync.get();
   let blocks = null;
   let ignorePreviewUntil = 0;
   const quiet = { editor: null, preview: null };
@@ -106,9 +97,7 @@ export function createScrollSync(editor, previewPane, onChange) {
 
   function setEnabled(value) {
     enabled = value;
-    try {
-      localStorage.setItem(storageKey, enabled ? '1' : '0');
-    } catch { /* the choice just won't be remembered */ }
+    prefs.scrollSync.set(enabled);
     onChange();
     if (enabled) alignPreview();
   }

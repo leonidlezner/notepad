@@ -1,34 +1,20 @@
 // The bin: the lower part of the sidebar lists the top-level deleted items. Notes open read-only; items can be restored.
-import { el, state, binKey } from './state.js';
+import { el, state } from './state.js';
 import { api } from './api.js';
 import { doc } from './document.js';
 import { on } from './events.js';
 import { makeIcon } from './icons.js';
 import { typeInfo } from './types/index.js';
+import { prefs, BIN_MIN_HEIGHT } from './prefs.js';
+import { wireDivider } from './divider.js';
 
-const MIN_HEIGHT = 60;
+const MIN_HEIGHT = BIN_MIN_HEIGHT;
 const KEY_STEP = 20;
-const layout = readLayout();
+const layout = { ...prefs.bin.get() };
 let handlers = null;
 
-function readLayout() {
-  const fallback = { collapsed: false, height: null };
-  try {
-    const stored = JSON.parse(localStorage.getItem(binKey));
-    if (!stored || typeof stored !== 'object') return fallback;
-    return {
-      collapsed: stored.collapsed === true,
-      height: Number.isFinite(stored.height) && stored.height >= MIN_HEIGHT ? stored.height : null,
-    };
-  } catch {
-    return fallback;
-  }
-}
-
 function saveLayout() {
-  try {
-    localStorage.setItem(binKey, JSON.stringify(layout));
-  } catch { /* the layout just won't be remembered */ }
+  prefs.bin.set({ ...layout });
 }
 
 function entries() {
@@ -119,24 +105,18 @@ export function initBin(operations) {
     if (open && open.binned) void handlers.restore('note', open.id);
   });
   el.emptyBin.addEventListener('click', () => void handlers.emptyBin());
-  el.binDivider.addEventListener('mousedown', (event) => {
-    event.preventDefault();
-    const grab = event.clientY - el.bin.getBoundingClientRect().top;
-    const move = (e) => setHeight(el.sidebar.getBoundingClientRect().bottom - e.clientY + grab);
-    const up = () => {
-      document.removeEventListener('mousemove', move);
-      document.removeEventListener('mouseup', up);
-      saveLayout();
-    };
-    document.addEventListener('mousemove', move);
-    document.addEventListener('mouseup', up);
-  });
-  el.binDivider.addEventListener('keydown', (event) => {
-    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
-    event.preventDefault();
-    const current = el.bin.getBoundingClientRect().height;
-    setHeight(current + (event.key === 'ArrowUp' ? KEY_STEP : -KEY_STEP));
-    saveLayout();
-  });
+  wireDivider(el.binDivider, {
+    axis: 'y',
+    keys: ['ArrowDown', 'ArrowUp'],
+    step: KEY_STEP,
+    size: {
+      read: () => el.bin.getBoundingClientRect().height,
+      write: setHeight,
+      store: saveLayout,
+    },
+    // The grab offset is measured from the top of the bin, not of the divider above it.
+    grabFrom: () => el.bin.getBoundingClientRect().top,
+    fromPointer: (y, grab) => el.sidebar.getBoundingClientRect().bottom - y + grab,
+  }, { root: document });
   renderBin();
 }
