@@ -1,8 +1,7 @@
 import { el, state } from './state.js';
-import { api, setStatus } from './api.js';
 import { model } from './model.js';
 import { selection } from './selection.js';
-import { emitAsync } from './events.js';
+import { ops } from './operations.js';
 
 export function onDragStart(event, type, id) {
   selection.ensure(type, id, { quiet: true });
@@ -50,14 +49,7 @@ export async function onDrop(event, folderId) {
   const items = state.drag ? state.drag.items : [];
   onDragEnd();
   if (!canDrop || !items.length) return;
-  const result = await api('POST', '/api/move/', { items: items.map(({ type, id }) => ({ type, id })), target: folderId });
-  if (!result.ok) {
-    setStatus('Could not move the selected items', true);
-    await emitAsync('tree:reload');
-    return;
-  }
-  model.moveItems(items, folderId);
-  if (folderId) selection.reveal(folderId);
+  await ops.move(items, folderId);
 }
 
 el.tree.addEventListener('dragover', (event) => {

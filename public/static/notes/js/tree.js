@@ -1,27 +1,32 @@
-import { el, state, flags } from './state.js';
+import { el, flags } from './state.js';
 import { draftIds } from './drafts.js';
 import { selection } from './selection.js';
 import { model } from './model.js';
 import { doc } from './document.js';
 import { refreshControls } from './controls.js';
-import { on, emit } from './events.js';
+import { on } from './events.js';
 import { saveView } from './view-state.js';
 import { makeIcon } from './icons.js';
 import { typeInfo, knownType } from './types/index.js';
 import { setStatus } from './api.js';
 import { onDragStart, onDragEnd, onFolderDragOver, onDrop } from './dragdrop.js';
+import { ops } from './operations.js';
 
 // Removing the focused edit input fires a blur; the flag keeps that from committing the edit.
+let rendering = false;
+// Select the whole name when the edit has just started (set by the edit-started change).
+let selectOnDraw = false;
+
 export function renderTree() {
-  flags.treeRendering = true;
+  rendering = true;
   try {
     drawTree();
   } finally {
-    flags.treeRendering = false;
+    rendering = false;
   }
 }
 
-function makeEditRow(depth, icon, folderId) {
+function makeEditRow(editing, depth, icon, folderId) {
   const li = document.createElement('li');
   const row = document.createElement('div');
   row.className = 'row editing';
@@ -36,7 +41,6 @@ function makeEditRow(depth, icon, folderId) {
   spacer.setAttribute('aria-hidden', 'true');
   row.appendChild(spacer);
   row.appendChild(makeIcon(icon));
-  const editing = state.editing;
   const input = document.createElement('input');
   input.type = 'text';
   input.className = 'edit-input';
@@ -44,21 +48,19 @@ function makeEditRow(depth, icon, folderId) {
   input.setAttribute('aria-label', 'Folder name');
   if (editing.mode === 'create') input.placeholder = 'Folder name';
   input.value = editing.value;
-  input.addEventListener('input', () => {
-    if (state.editing) state.editing.value = input.value;
-  });
+  input.addEventListener('input', () => ops.input(input.value));
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
       event.preventDefault();
-      emit('edit:commit');
+      void ops.commit();
     } else if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      emit('edit:cancel');
+      ops.cancel();
     }
   });
   input.addEventListener('blur', () => {
-    if (!flags.treeRendering && state.editing) emit('edit:commit');
+    if (!rendering) void ops.commit();
   });
   row.appendChild(input);
   li.appendChild(row);
@@ -69,7 +71,8 @@ function drawTree() {
   el.tree.textContent = '';
   saveView();
   let editInput = null;
-  if (!model.folders().length && !model.notes().length && !state.editing) {
+  const editing = ops.editing();
+  if (!model.folders().length && !model.notes().length && !editing) {
     const hint = document.createElement('div');
     hint.className = 'empty-tree';
     hint.textContent = 'No notes yet.';
@@ -85,10 +88,9 @@ function drawTree() {
 
   const folders = new Map(model.folders().map((f) => [f.id, f]));
   const notes = new Map(model.notes().map((n) => [n.id, n]));
-  const editing = state.editing;
   const list = document.createElement('ul');
   const addEditRow = (depth, icon, folderId) => {
-    const made = makeEditRow(depth, icon, folderId);
+    const made = makeEditRow(editing, depth, icon, folderId);
     list.appendChild(made.li);
     editInput = made.input;
   };
@@ -108,21 +110,18 @@ function drawTree() {
     if (editing && editing.mode === 'create' && editing.parent === folder.id && row.open) addEditRow(row.depth + 1, 'folder');
   }
   el.tree.appendChild(list);
-  focusEditInput(editInput);
+  focusEditInput(editInput, editing);
 }
 
-// An edit whose row is not shown any more (folder gone, parent collapsed) is dropped silently.
-function focusEditInput(input) {
-  const editing = state.editing;
-  if (!editing) return;
-  if (!input) {
-    state.editing = null;
+function focusEditInput(input, editing) {
+  if (!editing || !input) {
+    selectOnDraw = false;
     return;
   }
   input.focus();
-  if (editing.fresh && editing.mode === 'rename') input.select();
+  if (selectOnDraw && editing.mode === 'rename') input.select();
   else input.setSelectionRange(input.value.length, input.value.length);
-  editing.fresh = false;
+  selectOnDraw = false;
   input.scrollIntoView({ block: 'nearest' });
 }
 
@@ -207,6 +206,12 @@ async function onRowClick(type, id) {
 }
 
 on('tree:render', renderTree);
+on('operations:changed', (change) => {
+  if (change.kind === 'edit-started') selectOnDraw = true;
+  // A commit keeps its input on screen until the request is done; operations.js redraws then.
+  if (change.kind === 'edit-ended' && change.by === 'commit') return;
+  renderTree();
+});
 // Before the first load is restored main.js draws the tree itself.
 on('model:changed', () => {
   if (flags.viewRestored) rerender();

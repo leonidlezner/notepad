@@ -1,16 +1,15 @@
 // The bin: the lower part of the sidebar lists the top-level deleted items. Notes open read-only; items can be restored.
 import { el, state, binKey } from './state.js';
-import { api, setStatus } from './api.js';
+import { api } from './api.js';
 import { doc } from './document.js';
-import { on, emit, emitAsync } from './events.js';
-import { selection } from './selection.js';
-import { model } from './model.js';
+import { on } from './events.js';
 import { makeIcon } from './icons.js';
 import { typeInfo } from './types/index.js';
 
 const MIN_HEIGHT = 60;
 const KEY_STEP = 20;
 const layout = readLayout();
+let handlers = null;
 
 function readLayout() {
   const fallback = { collapsed: false, height: null };
@@ -76,7 +75,7 @@ export function renderBin() {
     button.setAttribute('aria-label', `Restore ${item.label}`);
     button.addEventListener('click', (event) => {
       event.stopPropagation();
-      void restore(item.type, item.id);
+      void handlers.restore(item.type, item.id);
     });
     row.appendChild(button);
     row.addEventListener('click', () => onRowClick(item));
@@ -84,6 +83,8 @@ export function renderBin() {
   }
   applyLayout(!items.length);
 }
+
+export const binCount = () => state.bin.folders.length + state.bin.notes.length;
 
 export async function loadBin() {
   const result = await api('GET', '/api/bin/');
@@ -98,52 +99,15 @@ async function onRowClick(item) {
   await doc.openBinned(item.id);
 }
 
-export async function restore(type, id) {
-  const open = doc.current();
-  const openId = open && open.binned ? open.id : null;
-  const result = await api('POST', '/api/bin/restore/', { type, id });
-  if (!result.ok) {
-    setStatus(result.status === 404 ? 'Item not found in the bin' : 'Could not restore', true);
-    await emitAsync('tree:reload');
-    return;
-  }
-  await emitAsync('tree:reload');
-  if (openId && model.note(openId)) {
-    await doc.open(openId, { nav: 'replace' });
-  } else {
-    const parent = type === 'note'
-      ? (model.note(id) || {}).folder
-      : (model.folder(id) || {}).parent;
-    if (parent) selection.reveal(parent);
-    selection.selectOnly(type, id);
-    emit('tree:render');
-  }
-  setStatus('Restored');
-}
-
-async function emptyBin() {
-  const count = state.bin.folders.length + state.bin.notes.length;
-  if (!count || !confirm(`Permanently delete everything in the bin (${count} item(s))? This cannot be undone.`)) return;
-  const result = await api('DELETE', '/api/bin/');
-  if (!result.ok) {
-    setStatus('Could not empty the bin', true);
-    return;
-  }
-  if (doc.current() && doc.current().binned) {
-    doc.close();
-    emit('tree:render');
-  }
-  await loadBin();
-  setStatus('Bin emptied');
-}
-
 function setHeight(height) {
   const limit = Math.max(MIN_HEIGHT, el.sidebar.clientHeight - MIN_HEIGHT);
   layout.height = Math.round(Math.min(limit, Math.max(MIN_HEIGHT, height)));
   el.bin.style.height = `${layout.height}px`;
 }
 
-export function initBin() {
+// `restore(type, id)` and `emptyBin()` come from the tree operations (main.js passes them in).
+export function initBin(operations) {
+  handlers = operations;
   on('bin:render', renderBin);
   el.binToggle.addEventListener('click', () => {
     layout.collapsed = !layout.collapsed;
@@ -152,9 +116,9 @@ export function initBin() {
   });
   el.restoreOpen.addEventListener('click', () => {
     const open = doc.current();
-    if (open && open.binned) void restore('note', open.id);
+    if (open && open.binned) void handlers.restore('note', open.id);
   });
-  el.emptyBin.addEventListener('click', emptyBin);
+  el.emptyBin.addEventListener('click', () => void handlers.emptyBin());
   el.binDivider.addEventListener('mousedown', (event) => {
     event.preventDefault();
     const grab = event.clientY - el.bin.getBoundingClientRect().top;

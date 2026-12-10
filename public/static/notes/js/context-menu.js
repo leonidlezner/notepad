@@ -2,7 +2,7 @@
 import { el } from './state.js';
 import { createMenu } from './menu.js';
 import { selection } from './selection.js';
-import { renameSelected, deleteSelected } from './actions.js';
+import { ops } from './operations.js';
 
 const rowFor = (item) => el.tree.querySelector(`.row[data-type="${item.type}"][data-id="${CSS.escape(item.id)}"]`);
 
@@ -13,8 +13,8 @@ export function initContextMenu() {
   function show(position, focusFirst, target) {
     const only = selection.only();
     const items = [];
-    if (only && only.type === 'folder') items.push({ id: 'ctx-rename', icon: 'rename', label: 'Rename', onSelect: () => void renameSelected() });
-    items.push({ id: 'ctx-delete', icon: 'delete', label: 'Delete', danger: true, onSelect: () => void deleteSelected() });
+    if (only && only.type === 'folder') items.push({ id: 'ctx-rename', icon: 'rename', label: 'Rename', onSelect: () => void ops.renameSelected() });
+    items.push({ id: 'ctx-delete', icon: 'delete', label: 'Delete', danger: true, onSelect: () => void ops.deleteSelected() });
     menu.setItems(items);
     menu.open({ ...position, focusFirst, restoreFocus: () => (target ? rowFor(target) : null) });
   }
