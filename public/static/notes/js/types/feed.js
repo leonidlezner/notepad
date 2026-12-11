@@ -4,18 +4,13 @@ import { api, setStatus } from '../api.js';
 import { makeIcon } from '../icons.js';
 import { renderMarkdown } from '../markdown.js';
 import { youtubeId } from '../youtube.js';
+import { createFeedEntries } from '../feed-entries.js';
 
-const MAX_LENGTH = 2000;
+const MAX_LENGTH = 2000; // the entry limit, also applied by feed-entries.js (here: the textarea maxlength)
 const PREVIEW_WAIT_MS = 7000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HTTP_URL = /^https?:\/\/\S+$/i;
 const COUNT_FROM = 200;
-
-function newId() {
-  if (crypto.randomUUID) return crypto.randomUUID();
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-}
 
 function markdownNodes(source) {
   const wrap = document.createElement('div');
@@ -167,18 +162,53 @@ export function createFeedType() {
   let count = null;
   let list = null;
   let empty = null;
-  let entries = [];
-  let readOnly = false;
-  let editingId = null;
-  let editDraft = '';
-  let busy = false;
   let items = new Map();
-  let generation = 0;
+  let loading = false;
 
-  const serialize = () => (entries.length === 0 ? '' : JSON.stringify({ type: 'feed', version: 1, entries }));
+  const model = createFeedEntries({
+    firstLink,
+    fetchPreview,
+    newId,
+    now: () => new Date().toISOString(),
+    onChange: (change) => {
+      if (change.kind === 'document') host.onChange();
+      else if (change.kind === 'busy') showBusy();
+      else if (!loading) render();
+    },
+  });
+
+  const entriesList = () => model.entries();
+  const editingId = () => (model.editing() ? model.editing().id : null);
+
+  function newId() {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  // The composer and the open editor follow the model's busy state.
+  function showBusy() {
+    const state = model.busy();
+    if (state === 'posting') {
+      post.textContent = 'Posting\u2026';
+      text.readOnly = true;
+    } else if (state === 'updating') {
+      const update = list.querySelector('.feed-update');
+      const area = list.querySelector('.feed-edit-text');
+      if (update) {
+        update.disabled = true;
+        update.textContent = 'Updating\u2026';
+      }
+      if (area) area.readOnly = true;
+    } else {
+      post.textContent = 'Post';
+      text.readOnly = false;
+    }
+    refreshComposer();
+  }
 
   function refreshComposer() {
-    post.disabled = busy || text.value.trim() === '';
+    post.disabled = model.busy() !== null || text.value.trim() === '';
     const left = MAX_LENGTH - text.value.length;
     count.hidden = left > COUNT_FROM;
     count.textContent = `${left} left`;
@@ -201,7 +231,7 @@ export function createFeedType() {
     area.rows = 3;
     area.maxLength = MAX_LENGTH;
     area.setAttribute('aria-label', 'Edit entry text');
-    area.value = editDraft;
+    area.value = model.editing() ? model.editing().draft : '';
     const editCount = document.createElement('span');
     editCount.className = 'feed-edit-count';
     const cancel = document.createElement('button');
@@ -213,7 +243,7 @@ export function createFeedType() {
     update.className = 'feed-update';
     update.textContent = 'Update';
     const refresh = () => {
-      editDraft = area.value;
+      model.input(area.value);
       update.disabled = area.value.trim() === '';
       const left = MAX_LENGTH - area.value.length;
       editCount.hidden = left > COUNT_FROM;
@@ -223,14 +253,14 @@ export function createFeedType() {
     area.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
-        if (!update.disabled) void applyEdit(entry.id);
+        if (!update.disabled) void applyEdit();
       } else if (event.key === 'Escape') {
         event.preventDefault();
         stopEdit(entry.id);
       }
     });
     cancel.addEventListener('click', () => stopEdit(entry.id));
-    update.addEventListener('click', () => void applyEdit(entry.id));
+    update.addEventListener('click', () => void applyEdit());
     refresh();
     foot.append(editCount, cancel, update);
     item.insertBefore(area, foot);
@@ -249,7 +279,7 @@ export function createFeedType() {
     foot.appendChild(time);
     item.appendChild(foot);
     let editor = null;
-    if (!readOnly && entry.id === editingId) {
+    if (!model.readOnly() && entry.id === editingId()) {
       editor = renderEditor(entry, item, foot);
     } else {
       const body = document.createElement('div');
@@ -261,7 +291,7 @@ export function createFeedType() {
       if (video !== null) item.insertBefore(videoPlayer(video), foot);
       else if (validPreview(entry.preview)) item.insertBefore(previewCard(entry.preview), foot);
       foot.appendChild(copyButton(entry));
-      if (!readOnly) {
+      if (!model.readOnly()) {
         foot.append(
           entryButton('feed-edit', 'Edit entry', '\u270e', () => startEdit(entry.id)),
           entryButton('feed-delete', 'Delete entry', '\u00d7', () => removeEntry(entry.id)),
@@ -271,13 +301,13 @@ export function createFeedType() {
     return { item, editor };
   }
 
-  const signature = (entry) => JSON.stringify([entry.text, entry.updated_at ?? '', entry.preview ?? null, entry.created_at, readOnly ? 'view-only' : entry.id === editingId ? 'edit' : 'view']);
+  const signature = (entry) => JSON.stringify([entry.text, entry.updated_at ?? '', entry.preview ?? null, entry.created_at, model.readOnly() ? 'view-only' : entry.id === editingId() ? 'edit' : 'view']);
 
   // Items of unchanged entries are kept as they are and never moved, so a playing video is not reloaded.
   function render() {
     let toFocus = null;
     const next = new Map();
-    for (const entry of entries) {
+    for (const entry of entriesList()) {
       const sig = signature(entry);
       const kept = items.get(entry.id);
       if (kept && kept.sig === sig) {
@@ -296,96 +326,48 @@ export function createFeedType() {
       if (list.children[index] !== item) list.insertBefore(item, list.children[index] ?? null);
     });
     items = next;
-    empty.hidden = entries.length > 0;
-    composer.hidden = readOnly;
+    empty.hidden = entriesList().length > 0;
+    composer.hidden = model.readOnly();
     if (toFocus) {
       toFocus.focus();
       toFocus.setSelectionRange(toFocus.value.length, toFocus.value.length);
     }
   }
 
-  function startEdit(id) {
-    const entry = entries.find((e) => e.id === id);
-    if (readOnly || !entry) return;
-    editingId = id;
-    editDraft = entry.text;
-    render();
-  }
-
-  function stopEdit(id) {
-    editingId = null;
-    render();
-    const index = entries.findIndex((e) => e.id === id);
+  function focusEditButton(id) {
+    const index = entriesList().findIndex((e) => e.id === id);
     list.children[index]?.querySelector('.feed-edit')?.focus();
   }
 
-  async function applyEdit(id) {
-    const entry = entries.find((e) => e.id === id);
-    const value = editDraft.trim();
-    if (busy || !entry || value === '') return;
-    if (value === entry.text) {
-      stopEdit(id);
-      return;
-    }
-    const link = firstLink(value);
-    const video = link !== null && youtubeId(link) !== null;
-    let preview = !video && link !== null && entry.preview && entry.preview.url === link ? entry.preview : null;
-    if (!video && link !== null && preview === null) {
-      const mine = generation;
-      const update = list.querySelector('.feed-update');
-      const area = list.querySelector('.feed-edit-text');
-      busy = true;
-      update.disabled = true;
-      update.textContent = 'Updating\u2026';
-      area.readOnly = true;
-      preview = await fetchPreview(link);
-      busy = false;
-      if (mine !== generation || editingId !== id) return;
-    }
-    entry.text = value.slice(0, MAX_LENGTH);
-    entry.updated_at = new Date().toISOString();
-    if (preview) entry.preview = preview;
-    else delete entry.preview;
-    stopEdit(id);
-    host.onChange();
+  function startEdit(id) {
+    model.startEdit(id);
+  }
+
+  function stopEdit(id) {
+    model.stopEdit();
+    focusEditButton(id);
+  }
+
+  async function applyEdit() {
+    const id = editingId();
+    const result = await model.applyEdit();
+    if (result.ok || result.reason === 'unchanged') focusEditButton(id);
   }
 
   function removeEntry(id) {
-    if (readOnly || !confirm('Delete this entry?')) return;
-    if (id === editingId) editingId = null;
-    entries = entries.filter((e) => e.id !== id);
-    render();
-    host.onChange();
+    if (model.readOnly() || !confirm('Delete this entry?')) return;
+    model.remove(id);
   }
 
   async function submit() {
-    const value = text.value.trim();
-    if (readOnly || busy || value === '') return;
-    const link = firstLink(value);
-    let preview = null;
-    if (link !== null && youtubeId(link) === null) {
-      const mine = generation;
-      busy = true;
-      post.textContent = 'Posting\u2026';
-      text.readOnly = true;
-      refreshComposer();
-      preview = await fetchPreview(link);
-      busy = false;
-      post.textContent = 'Post';
-      text.readOnly = false;
-      if (mine !== generation) {
-        refreshComposer();
-        return;
-      }
+    const result = await model.post(text.value);
+    if (!result.ok) {
+      if (result.reason === 'stale') refreshComposer();
+      return;
     }
-    const entry = { id: newId(), text: value.slice(0, MAX_LENGTH), created_at: new Date().toISOString() };
-    if (preview) entry.preview = preview;
-    entries.unshift(entry);
     text.value = '';
     refreshComposer();
-    render();
     text.focus();
-    host.onChange();
   }
 
   function mount(container, hostApi) {
@@ -435,42 +417,32 @@ export function createFeedType() {
     mount,
     toolbar: [],
     load(value) {
-      let parsed = [];
-      if (value !== '') {
-        const data = JSON.parse(value);
-        if (!data || data.type !== 'feed' || !Array.isArray(data.entries)) throw new Error('not a feed');
-        parsed = data.entries
-          .filter((e) => e && typeof e.text === 'string')
-          .map((e) => {
-            const entry = { id: String(e.id ?? newId()), text: e.text, created_at: String(e.created_at ?? '') };
-            if (e.updated_at) entry.updated_at = String(e.updated_at);
-            if (e.preview && typeof e.preview === 'object') entry.preview = e.preview;
-            return entry;
-          });
+      // Nothing changes when the value cannot be parsed (the model throws first).
+      loading = true;
+      try {
+        model.load(value);
+      } finally {
+        loading = false;
       }
-      entries = parsed;
       items = new Map();
-      editingId = null;
-      generation += 1;
-      busy = false;
       post.textContent = 'Post';
       text.readOnly = false;
       text.value = '';
       refreshComposer();
       render();
     },
-    getValue: serialize,
+    getValue: () => model.serialize(),
     setReadOnly(value) {
-      readOnly = value;
+      model.setReadOnly(value);
       render();
     },
     focus() {
-      if (!readOnly) text.focus();
+      if (!model.readOnly()) text.focus();
     },
     resize() {
-      if (!readOnly) text.focus();
+      if (!model.readOnly()) text.focus();
     },
-    download: () => ({ extension: 'json', mime: 'application/json', content: serialize() || '{"type":"feed","version":1,"entries":[]}' }),
+    download: () => ({ extension: 'json', mime: 'application/json', content: model.serialize() || '{"type":"feed","version":1,"entries":[]}' }),
   };
 }
 
