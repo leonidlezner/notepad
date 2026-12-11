@@ -277,10 +277,19 @@ final class CreateMenuTest extends UiTestCase
         $this->openApp();
         $this->row('N')->click();
         $this->page->waitForSelector('#editor:not([hidden])');
+        // The menu closes itself on a resize or a scroll, and the browser delivers those events a little later: wait
+        // for them before opening the menu, or one can arrive after it is open and close it. The menu is opened with a
+        // script click: a real click would first scroll the (scrolled away) "+" button into view, and that scroll event
+        // would arrive after the menu is open.
+        $this->page->evaluate('() => { window.__delivered = { resize: false, scroll: false };'
+            . ' window.addEventListener("resize", () => { window.__delivered.resize = true; }, { once: true });'
+            . ' document.getElementById("toolbar").addEventListener("scroll", () => { window.__delivered.scroll = true; }, { once: true }); }');
         $this->page->page->setViewportSize(360, 800);
         $this->page->evaluate('() => document.getElementById("toolbar").scrollLeft = 100000');
-
-        $this->openMenu();
+        $this->page->waitForFunction('window.__delivered.resize && window.__delivered.scroll');
+        $this->page->waitForTimeout(150);
+        $this->page->evaluate('() => document.getElementById("btn-new").click()');
+        $this->page->waitForFunction('document.getElementById("btn-new").getAttribute("aria-expanded") === "true"');
 
         $this->assertTrue(
             (bool) $this->page->evaluate('() => { const t = document.getElementById("toolbar"); return t.scrollWidth > t.clientWidth; }'),
