@@ -1,6 +1,6 @@
 // Draggable vertical dividers: sidebar | note area, and editor | preview in split view (like the bin's divider).
 // The compact layout has neither; CSS hides the dividers there and the sidebar keeps its overlay width.
-import { el } from './state.js';
+import { el } from './dom.js';
 import { isCompact, onLayoutChange } from './layout.js';
 import { prefs } from './prefs.js';
 import { wireDivider } from './divider.js';
@@ -13,6 +13,8 @@ const MIN_SPLIT = 0.2;
 const MAX_SPLIT = 0.8;
 const KEY_STEP = 20;
 
+const sidebarDivider = document.getElementById('sidebar-divider');
+
 let sidebarWidth = prefs.sidebarWidth.get();
 let split = prefs.split.get();
 
@@ -24,7 +26,7 @@ function applySidebar() {
 }
 
 export function initDividers() {
-  wireDivider(el.sidebarDivider, {
+  wireDivider(sidebarDivider, {
     axis: 'x',
     keys: ['ArrowLeft', 'ArrowRight'],
     step: KEY_STEP,

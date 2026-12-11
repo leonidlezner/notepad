@@ -1,4 +1,4 @@
-import { el } from './state.js';
+import { el } from './dom.js';
 import { doc } from './document.js';
 import { activeDownload } from './type-host.js';
 

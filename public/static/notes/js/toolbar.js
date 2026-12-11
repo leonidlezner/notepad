@@ -1,8 +1,9 @@
 // Toolbar parts that depend on the document types: the create menu (one entry per creatable type, plus New folder) and the type slot.
-import { el } from './state.js';
 import { makeIcon } from './icons.js';
 import { TYPES } from './types/index.js';
 import { createMenu } from './menu.js';
+
+const toolbarCreate = document.getElementById('toolbar-create');
 
 function makeButton(id, iconName, label, title) {
   const button = document.createElement('button');
@@ -31,7 +32,7 @@ export function initCreateMenu(onCreate, onCreateFolder) {
   }
   items.push({ sep: true }, { id: 'btn-new-folder', icon: 'new-folder', label: 'New folder', onSelect: onCreateFolder });
   menu.setItems(items);
-  el.toolbarCreate.append(trigger, menu.element);
+  toolbarCreate.append(trigger, menu.element);
 
   const openMenu = (focusFirst) => {
     const rect = trigger.getBoundingClientRect();

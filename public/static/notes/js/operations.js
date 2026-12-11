@@ -1,6 +1,6 @@
 // The one tree operations instance (see tree-operations.js) with its browser ports. Changes of the edit session are
 // announced with the `operations:changed` event; tree.js draws the edit row and answers it.
-import { el } from './state.js';
+import { el } from './dom.js';
 import { api, setStatus } from './api.js';
 import { draftIds, removeDraft } from './drafts.js';
 import { model } from './model.js';

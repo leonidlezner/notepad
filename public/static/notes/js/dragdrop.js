@@ -1,12 +1,15 @@
-import { el, state } from './state.js';
+import { el } from './dom.js';
 import { model } from './model.js';
 import { selection } from './selection.js';
 import { ops } from './operations.js';
 
+// The items being dragged ({ type, id } list) while a drag runs.
+let drag = null;
+
 export function onDragStart(event, type, id) {
   selection.ensure(type, id, { quiet: true });
   const items = selection.topLevel();
-  state.drag = { items };
+  drag = { items };
   event.dataTransfer.effectAllowed = 'move';
   event.dataTransfer.setData('text/plain', 'notebook-items');
   if (selection.size > 1) {
@@ -25,12 +28,12 @@ function clearDropMarks() {
 }
 
 export function onDragEnd() {
-  state.drag = null;
+  drag = null;
   clearDropMarks();
 }
 
 function canDropInto(folderId) {
-  return !!state.drag && model.canDrop(state.drag.items, folderId);
+  return !!drag && model.canDrop(drag.items, folderId);
 }
 
 export function onFolderDragOver(event, row, folderId) {
@@ -46,7 +49,7 @@ export async function onDrop(event, folderId) {
   event.preventDefault();
   event.stopPropagation();
   const canDrop = canDropInto(folderId);
-  const items = state.drag ? state.drag.items : [];
+  const items = drag ? drag.items : [];
   onDragEnd();
   if (!canDrop || !items.length) return;
   await ops.move(items, folderId);

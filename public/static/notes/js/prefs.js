@@ -1,6 +1,6 @@
 // Every stored layout preference, in one place: its key, its format and its default (see preference.js). Keys and value
 // formats are what users already have in their browsers, so they must not change.
-import { userId } from './state.js';
+import { userId } from './identity.js';
 import { createPreference, numberFormat, enumFormat, flagFormat, jsonFormat } from './preference.js';
 
 export const BIN_MIN_HEIGHT = 60;

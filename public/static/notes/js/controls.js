@@ -1,5 +1,5 @@
 // Enables and disables the toolbar buttons that depend on the open document and the selection.
-import { el } from './state.js';
+import { el } from './dom.js';
 import { doc } from './document.js';
 import { refreshToolbar } from './type-host.js';
 import { on } from './events.js';

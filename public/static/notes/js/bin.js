@@ -1,5 +1,5 @@
 // The bin: the lower part of the sidebar lists the top-level deleted items. Notes open read-only; items can be restored.
-import { el, state } from './state.js';
+import { el } from './dom.js';
 import { api } from './api.js';
 import { doc } from './document.js';
 import { on } from './events.js';
@@ -7,6 +7,17 @@ import { makeIcon } from './icons.js';
 import { typeInfo } from './types/index.js';
 import { prefs, BIN_MIN_HEIGHT } from './prefs.js';
 import { wireDivider } from './divider.js';
+
+const binPanel = document.getElementById('bin');
+const binToggle = document.getElementById('bin-toggle');
+const binCountLabel = document.getElementById('bin-count');
+const binList = document.getElementById('bin-list');
+const binDivider = document.getElementById('bin-divider');
+const emptyBinButton = document.getElementById('btn-empty-bin');
+const restoreOpenButton = document.getElementById('btn-restore-open');
+
+// The top-level entries of the bin, as the server lists them.
+let binItems = { folders: [], notes: [] };
 
 const MIN_HEIGHT = BIN_MIN_HEIGHT;
 const KEY_STEP = 20;
@@ -19,30 +30,30 @@ function saveLayout() {
 
 function entries() {
   const items = [
-    ...state.bin.folders.map((f) => ({ type: 'folder', id: f.id, label: f.name, deletedAt: f.deleted_at })),
-    ...state.bin.notes.map((n) => ({ type: 'note', id: n.id, label: n.title, deletedAt: n.deleted_at, docType: n.type })),
+    ...binItems.folders.map((f) => ({ type: 'folder', id: f.id, label: f.name, deletedAt: f.deleted_at })),
+    ...binItems.notes.map((n) => ({ type: 'note', id: n.id, label: n.title, deletedAt: n.deleted_at, docType: n.type })),
   ];
   return items.sort((a, b) => (a.deletedAt < b.deletedAt ? 1 : a.deletedAt > b.deletedAt ? -1 : 0));
 }
 
 function applyLayout(empty) {
-  el.bin.classList.toggle('collapsed', layout.collapsed);
-  el.bin.classList.toggle('empty', empty);
-  el.binToggle.setAttribute('aria-expanded', layout.collapsed ? 'false' : 'true');
-  el.binDivider.hidden = empty || layout.collapsed;
-  el.emptyBin.hidden = empty;
-  el.bin.style.height = !empty && !layout.collapsed && layout.height ? `${layout.height}px` : '';
+  binPanel.classList.toggle('collapsed', layout.collapsed);
+  binPanel.classList.toggle('empty', empty);
+  binToggle.setAttribute('aria-expanded', layout.collapsed ? 'false' : 'true');
+  binDivider.hidden = empty || layout.collapsed;
+  emptyBinButton.hidden = empty;
+  binPanel.style.height = !empty && !layout.collapsed && layout.height ? `${layout.height}px` : '';
 }
 
 export function renderBin() {
   const items = entries();
-  el.binCount.textContent = String(items.length);
-  el.binList.textContent = '';
+  binCountLabel.textContent = String(items.length);
+  binList.textContent = '';
   if (!items.length) {
     const hint = document.createElement('div');
     hint.className = 'empty-bin';
     hint.textContent = 'Bin is empty';
-    el.binList.appendChild(hint);
+    binList.appendChild(hint);
   }
   for (const item of items) {
     const row = document.createElement('div');
@@ -65,16 +76,16 @@ export function renderBin() {
     });
     row.appendChild(button);
     row.addEventListener('click', () => onRowClick(item));
-    el.binList.appendChild(row);
+    binList.appendChild(row);
   }
   applyLayout(!items.length);
 }
 
-export const binCount = () => state.bin.folders.length + state.bin.notes.length;
+export const binCount = () => binItems.folders.length + binItems.notes.length;
 
 export async function loadBin() {
   const result = await api('GET', '/api/bin/');
-  if (result.ok) state.bin = result.data;
+  if (result.ok) binItems = result.data;
   renderBin();
 }
 
@@ -88,34 +99,34 @@ async function onRowClick(item) {
 function setHeight(height) {
   const limit = Math.max(MIN_HEIGHT, el.sidebar.clientHeight - MIN_HEIGHT);
   layout.height = Math.round(Math.min(limit, Math.max(MIN_HEIGHT, height)));
-  el.bin.style.height = `${layout.height}px`;
+  binPanel.style.height = `${layout.height}px`;
 }
 
 // `restore(type, id)` and `emptyBin()` come from the tree operations (main.js passes them in).
 export function initBin(operations) {
   handlers = operations;
   on('bin:render', renderBin);
-  el.binToggle.addEventListener('click', () => {
+  binToggle.addEventListener('click', () => {
     layout.collapsed = !layout.collapsed;
     saveLayout();
     renderBin();
   });
-  el.restoreOpen.addEventListener('click', () => {
+  restoreOpenButton.addEventListener('click', () => {
     const open = doc.current();
     if (open && open.binned) void handlers.restore('note', open.id);
   });
-  el.emptyBin.addEventListener('click', () => void handlers.emptyBin());
-  wireDivider(el.binDivider, {
+  emptyBinButton.addEventListener('click', () => void handlers.emptyBin());
+  wireDivider(binDivider, {
     axis: 'y',
     keys: ['ArrowDown', 'ArrowUp'],
     step: KEY_STEP,
     size: {
-      read: () => el.bin.getBoundingClientRect().height,
+      read: () => binPanel.getBoundingClientRect().height,
       write: setHeight,
       store: saveLayout,
     },
     // The grab offset is measured from the top of the bin, not of the divider above it.
-    grabFrom: () => el.bin.getBoundingClientRect().top,
+    grabFrom: () => binPanel.getBoundingClientRect().top,
     fromPointer: (y, grab) => el.sidebar.getBoundingClientRect().bottom - y + grab,
   }, { root: document });
   renderBin();

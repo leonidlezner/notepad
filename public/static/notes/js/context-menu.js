@@ -1,5 +1,5 @@
 // The tree's context menu: Rename and Delete for a single folder, Delete for any other selection.
-import { el } from './state.js';
+import { el } from './dom.js';
 import { createMenu } from './menu.js';
 import { selection } from './selection.js';
 import { ops } from './operations.js';

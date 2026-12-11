@@ -1,6 +1,6 @@
 // The one open document instance (see open-document.js) with its browser ports, and the subscriber that does what the
 // module leaves to the page: the selection, the URL, the page title, the sidebar overlay, the tree reload and the redraws.
-import { el } from './state.js';
+import { el } from './dom.js';
 import { api, setStatus } from './api.js';
 import { readDraft, writeDraft, removeDraft } from './drafts.js';
 import { closeOverlay } from './sidebar.js';
@@ -11,6 +11,9 @@ import { typeInfo } from './types/index.js';
 import { prepareType, switchTo, activeRecord, content, setContentReadOnly } from './type-host.js';
 import { on, emit, emitAsync } from './events.js';
 import { createOpenDocument } from './open-document.js';
+
+const binBanner = document.getElementById('bin-banner');
+const emptyState = document.getElementById('empty');
 
 const editor = {
   prepare: prepareType,
@@ -34,11 +37,11 @@ const editor = {
   setReadOnly(value) {
     el.title.readOnly = value;
     setContentReadOnly(value);
-    el.binBanner.hidden = !value;
+    binBanner.hidden = !value;
   },
   show(visible) {
     el.editor.hidden = !visible;
-    el.empty.hidden = visible;
+    emptyState.hidden = visible;
     el.toolbarType.hidden = !visible;
     const record = activeRecord();
     if (visible && record) record.module.resize();
