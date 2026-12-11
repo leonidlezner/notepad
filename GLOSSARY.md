@@ -2,6 +2,7 @@
 
 - **Selection**: the set of tree items (folders and notes) currently highlighted. Built with a plain click (one item), Cmd/Ctrl-click (toggle), Shift-click (range) and Escape (clear).
 - **Anchor**: the last item clicked without Shift. It is the start of a Shift range and the target for New note and New folder.
+- **Page lifecycle**: what happens between opening the page and the moments it is left: the first load (restoring the stored view and the note from the URL), later reloads, browser back and forward, closing the tab and logging out. Not related to the document type or the open document's own lifecycle.
 - **Layout preference**: a per-user setting of how the interface looks (sidebar width and collapsed state, editor | preview split, bin size and collapsed state, view mode, scroll sync). Kept in the browser's `localStorage`, not on the server; a blocked storage just means the defaults.
 - **Edit session**: the temporary input in a tree row while a folder is being renamed or a new folder is being named. At most one exists; Enter or leaving the field confirms it, Escape cancels it.
 - **Open document**: the one document currently in the editor, with its saved version, its unsaved changes (dirty state), its autosaved draft and whether it is a binned, read-only note. There is at most one; opening another replaces it after the discard prompt.
