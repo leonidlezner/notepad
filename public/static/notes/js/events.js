@@ -10,6 +10,7 @@
 //   model:changed        the folders or notes changed                             (model.js -> tree.js)
 //   selection:changed    the selection or the expanded folders changed            (selection.js -> tree.js)
 //   operations:changed   the inline edit session started or ended                 (operations.js -> tree.js)
+//   document:changed     a document was opened or closed                          (document.js -> page.js)
 const listeners = new Map(); // event name -> list of { listener }
 
 const snapshot = (name) => [...(listeners.get(name) || [])];

@@ -1,11 +1,10 @@
-import { el, flags } from './state.js';
+import { el } from './state.js';
 import { draftIds } from './drafts.js';
 import { selection } from './selection.js';
 import { model } from './model.js';
 import { doc } from './document.js';
 import { refreshControls } from './controls.js';
 import { on } from './events.js';
-import { saveView } from './view-state.js';
 import { makeIcon } from './icons.js';
 import { typeInfo, knownType } from './types/index.js';
 import { setStatus } from './api.js';
@@ -69,7 +68,6 @@ function makeEditRow(editing, depth, icon, folderId) {
 
 function drawTree() {
   el.tree.textContent = '';
-  saveView();
   let editInput = null;
   const editing = ops.editing();
   if (!model.folders().length && !model.notes().length && !editing) {
@@ -212,10 +210,7 @@ on('operations:changed', (change) => {
   if (change.kind === 'edit-ended' && change.by === 'commit') return;
   renderTree();
 });
-// Before the first load is restored main.js draws the tree itself.
-on('model:changed', () => {
-  if (flags.viewRestored) rerender();
-});
+on('model:changed', rerender);
 on('selection:changed', ({ quiet }) => {
   if (quiet) {
     el.tree.querySelectorAll('.row').forEach((row) => {

@@ -57,11 +57,13 @@ function handle(change) {
       emit('controls:refresh');
       emit('tree:render');
       emit('bin:render');
+      emit('document:changed');
       break;
     case 'closed':
       updateTitle(false);
       syncUrl('replace', null);
       emit('controls:refresh');
+      emit('document:changed');
       break;
     case 'dirty':
       emit('tree:render');
