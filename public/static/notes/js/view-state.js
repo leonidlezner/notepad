@@ -1,7 +1,7 @@
 // Storage for the view: the open note and the selection live in sessionStorage (they survive a reload but are not shared
 // between tabs); the expanded folders are a per-user preference in localStorage. The adapters for the page lifecycle's
 // `view` and `expanded` ports; keys and formats are what users already have in their browsers.
-import { userId } from './state.js';
+import { userId } from './identity.js';
 
 const viewKey = `notebook:${userId}:ui`;
 const expandedKey = `notebook:${userId}:expanded`;

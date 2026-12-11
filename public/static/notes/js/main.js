@@ -1,4 +1,4 @@
-import { el } from './state.js';
+import { el } from './dom.js';
 import { selection } from './selection.js';
 import { refreshControls } from './controls.js';
 import { doc } from './document.js';
@@ -12,6 +12,8 @@ import { initDividers } from './dividers.js';
 import { initSidebar, isOverlayOpen, closeOverlay } from './sidebar.js';
 import { ops } from './operations.js';
 import { page } from './page.js';
+
+const logoutForm = document.getElementById('logout-form');
 
 el.title.addEventListener('input', () => emit('document:edited'));
 el.save.addEventListener('click', () => void doc.save());
@@ -51,7 +53,7 @@ window.addEventListener('beforeunload', (event) => {
   }
 });
 
-el.logout.addEventListener('submit', (event) => {
+logoutForm.addEventListener('submit', (event) => {
   if (!page.logout().proceed) event.preventDefault();
 });
 

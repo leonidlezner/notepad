@@ -1,4 +1,4 @@
-import { el } from './state.js';
+import { el } from './dom.js';
 import { draftIds } from './drafts.js';
 import { selection } from './selection.js';
 import { model } from './model.js';

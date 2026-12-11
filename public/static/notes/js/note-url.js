@@ -1,5 +1,5 @@
 // A note has its own URL, /notes/<id>/. The page title follows the open note.
-import { el } from './state.js';
+import { el } from './dom.js';
 
 const pathPattern = /^\/notes\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/$/i;
 

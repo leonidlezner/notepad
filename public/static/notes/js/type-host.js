@@ -1,10 +1,12 @@
 // Mounts the document type modules and switches between them. Everything else in the host talks to the active type
 // module through this file. See types/markdown.js for the module contract.
-import { el } from './state.js';
+import { el } from './dom.js';
 import { setStatus } from './api.js';
 import { knownType, loadType, typeInfo } from './types/index.js';
 import { buildTypeToolbar } from './toolbar.js';
 import { emit } from './events.js';
+
+const documentContent = document.getElementById('document-content');
 
 const mounted = new Map(); // type -> { type, module, container, toolbar }
 const mounting = new Map(); // type -> Promise of the same
@@ -31,7 +33,7 @@ async function mountType(type) {
   container.className = 'type-content';
   container.dataset.type = type;
   container.hidden = true;
-  el.documentContent.appendChild(container);
+  documentContent.appendChild(container);
   const toolbar = buildTypeToolbar(module.toolbar || []);
   const record = { type, module, container, toolbar };
   await module.mount(container, host);

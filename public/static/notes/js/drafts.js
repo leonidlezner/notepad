@@ -1,6 +1,8 @@
-import { draftPrefix } from './state.js';
+import { userId } from './identity.js';
 import { setStatus } from './api.js';
 import { model } from './model.js';
+
+const draftPrefix = `notebook:${userId}:draft:`;
 
 export function readDraft(noteId) {
   try {

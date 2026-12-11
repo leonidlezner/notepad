@@ -1,4 +1,6 @@
-import { csrfToken, el } from './state.js';
+import { csrfToken } from './identity.js';
+
+const statusLine = document.getElementById('status');
 
 let statusTimer = null;
 let unreachable = false;
@@ -71,7 +73,7 @@ export async function api(method, url, data, signal) {
 export function setStatus(message, isError = false) {
   clearTimeout(statusTimer);
   if (isError && unreachable) message = 'Server not reachable';
-  el.status.textContent = message;
-  el.status.className = isError ? 'error' : '';
+  statusLine.textContent = message;
+  statusLine.className = isError ? 'error' : '';
   if (message) statusTimer = setTimeout(() => setStatus(''), 4000);
 }

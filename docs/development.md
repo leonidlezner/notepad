@@ -38,7 +38,7 @@ How to set up the project, run it, test it, and what to watch out for. For what 
 Environment variables override the file. Keys: `APP_ENV`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`, `DB_TEST_NAME` (tests only), `TRUST_PROXY` (`0` or `1`; see `deployment.md`). `.env` is not committed.
 
 ## Where things live
-See the Layout section of `project-overview.md`. Adding an API area: a controller with `register(Router, ApiGuard)`, one line in `App::registerApi()`, queries in a repository, rules in a pure class (like `FolderGraph`). Adding frontend code: a module in `public/static/notes/js/`, imports acyclic (use `hooks` from `state.js` to call "upwards").
+See the Layout section of `project-overview.md`. Adding an API area: a controller with `register(Router, ApiGuard)`, one line in `App::registerApi()`, queries in a repository, rules in a pure class (like `FolderGraph`). Adding frontend code: a module in `public/static/notes/js/`, imports acyclic (use the events of `events.js` to call "upwards").
 
 ## Pitfalls we ran into
 - **Test speed:** `tests/TestDatabase.php` resets the database with `DELETE` (only tables with an AUTO_INCREMENT column that hold rows are truncated). `tests/TestUsers.php` hashes each fixture password once per process, and API tests create alice's session directly instead of logging in. UI tests share one `php -S` and one browser per engine, and `openApp()` opens the app with a session cookie. Tests of hashing and login use `UserRepository`, `login()` or `loginAs()`.
