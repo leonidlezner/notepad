@@ -4,16 +4,14 @@ declare(strict_types=1);
 
 namespace Notebook;
 
-use PDO;
-
 /** Moving and deleting several items at once, all or nothing. */
 final class BulkController
 {
     public function __construct(
-        private PDO $pdo,
         private FolderRepository $folders,
         private NoteRepository $notes,
         private UserRepository $users,
+        private TrashService $trash,
     ) {
     }
 
@@ -51,14 +49,6 @@ final class BulkController
     private function delete(Request $request, int $owner): Response
     {
         [$folderIds, $noteIds] = Input::items(ApiGuard::body($request));
-        $selection = $this->users->locked($owner, function () use ($owner, $folderIds, $noteIds): BulkSelection {
-            $graph = FolderGraph::fromParents($this->folders->parents($owner));
-            $selection = BulkSelection::resolve($graph, $this->notes->byIds($owner, $noteIds), $folderIds, $noteIds);
-            $at = Database::now($this->pdo);
-            $this->notes->delete($owner, array_keys($selection->notes), $at);
-            $this->folders->delete($owner, $selection->folders, $at);
-            return $selection;
-        });
-        return Response::json(['deleted' => ['folders' => count($selection->folders), 'notes' => count($selection->notes)]]);
+        return Response::json(['deleted' => $this->trash->bin($owner, $folderIds, $noteIds)]);
     }
 }
