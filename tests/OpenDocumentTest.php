@@ -78,169 +78,10 @@ use PHPUnit\Framework\TestCase;
  */
 final class OpenDocumentTest extends TestCase
 {
-    private const MODULE = __DIR__ . '/../public/static/notes/js/open-document.js';
+    use RunsNode;
 
     private const CLOCK = 1780000000000;
     private const N1_UPDATED = '2026-06-01T10:00:00Z';
-
-    private const DRIVER = <<<'JS'
-    import * as mod from '__MODULE__';
-    let input = '';
-    process.stdin.setEncoding('utf8');
-    process.stdin.on('data', (d) => { input += d; });
-    process.stdin.on('end', async () => {
-      const scenario = JSON.parse(input);
-      const plain = (value) => (value === undefined ? null : JSON.parse(JSON.stringify(value)));
-      const canon = (body) => body.replace(/\r\n/g, '\n').replace(/\s+$/, '') + '\n';
-      const labels = { markdown: 'note', excalidraw: 'drawing', feed: 'feed' };
-      const flush = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
-
-      let clock = scenario.clock;
-      let nextTimer = 1;
-      let timers = [];
-      const changes = [];
-      const requests = [];
-      const routes = scenario.routes || {};
-      const hits = {};
-      const answers = [...(scenario.answers || [])];
-      const confirms = [];
-      const statuses = [];
-      const draftOps = [];
-      const drafts = plain(scenario.drafts || {});
-      const config = scenario.editor || {};
-      const editor = { title: '', raw: '', readOnly: false, shown: false, mounted: null };
-      const records = {};
-      const pending = {};
-
-      const apiPort = (method, url, data) => {
-        const key = `${method} ${url}`;
-        hits[key] = (hits[key] || 0) + 1;
-        const list = routes[key] || [];
-        const scripted = list.length
-          ? list[Math.min(hits[key], list.length) - 1]
-          : { status: 599, data: { error: 'no route ' + key } };
-        const entry = { method, url, data: plain(data), scripted, resolve: null };
-        requests.push(entry);
-        const respond = (r) => ({ status: r.status, ok: r.status >= 200 && r.status < 300, data: plain(r.data) });
-        if (scripted.defer) return new Promise((resolve) => { entry.resolve = (r) => resolve(respond(r)); });
-        return Promise.resolve(respond(scripted));
-      };
-
-      const editorPort = {
-        prepare: async (type) => {
-          if ((config.unknownTypes || []).includes(type)) return null;
-          records[type] = records[type] || { type };
-          return records[type];
-        },
-        mount: (record, body) => {
-          if ((config.brokenTypes || []).includes(record.type)) throw new Error('cannot load ' + record.type);
-          if ((config.brokenBodies || []).includes(body)) throw new Error('cannot load body');
-          editor.raw = canon(body);
-          editor.mounted = record.type;
-          return canon(body);
-        },
-        title: () => editor.title,
-        setTitle: (value) => { editor.title = value; },
-        content: () => (editor.mounted ? canon(editor.raw) : ''),
-        setReadOnly: (value) => { editor.readOnly = !!value; },
-        show: (value) => { editor.shown = !!value; },
-      };
-
-      const draftsPort = {
-        read: (id) => (drafts[id] === undefined ? null : plain(drafts[id])),
-        write: (id, draft) => { drafts[id] = plain(draft); draftOps.push({ op: 'write', id }); },
-        remove: (id) => { delete drafts[id]; draftOps.push({ op: 'remove', id }); },
-      };
-
-      const advance = (ms) => {
-        const target = clock + ms;
-        for (;;) {
-          const due = timers.filter((t) => t.due <= target).sort((a, b) => a.due - b.due || a.id - b.id)[0];
-          if (!due) break;
-          timers = timers.filter((t) => t !== due);
-          clock = due.due;
-          due.fn();
-        }
-        clock = target;
-      };
-
-      const ports = {
-        api: apiPort,
-        drafts: draftsPort,
-        confirm: (message) => { confirms.push(message); return answers.length ? !!answers.shift() : false; },
-        status: (message, isError) => { statuses.push({ message, isError: !!isError }); },
-        label: (type) => labels[type] || 'document',
-        editor: editorPort,
-        schedule: (fn, ms) => { const t = { id: nextTimer++, due: clock + ms, fn }; timers.push(t); return t.id; },
-        cancel: (id) => { timers = timers.filter((t) => t.id !== id); },
-        now: () => clock,
-        onChange: (change) => { changes.push(plain(change)); },
-      };
-
-      const doc = mod.createOpenDocument(ports);
-      const results = [];
-      for (const step of scenario.steps) {
-        try {
-          if (step.call) {
-            const value = doc[step.call](...(step.args || []));
-            if (step.name) {
-              pending[step.name] = Promise.resolve(value);
-              pending[step.name].catch(() => {});
-              results.push(null);
-            } else {
-              results.push(plain(await value));
-            }
-          } else if (step.await) {
-            results.push(plain(await pending[step.await]));
-          } else if (step.resolve !== undefined) {
-            const entry = requests[step.resolve];
-            entry.resolve({ ...entry.scripted, ...(step.with || {}) });
-            await flush();
-            results.push(null);
-          } else if (step.advance !== undefined) {
-            advance(step.advance);
-            results.push(null);
-          } else if (step.userEdit) {
-            if ('title' in step.userEdit) editor.title = step.userEdit.title;
-            if ('content' in step.userEdit) editor.raw = step.userEdit.content;
-            results.push(plain(doc.edited()));
-          } else if (step.answers) {
-            answers.push(...step.answers);
-            results.push(null);
-          } else {
-            results.push({ error: 'unknown step ' + JSON.stringify(step) });
-          }
-        } catch (error) {
-          results.push({ error: String((error && error.message) || error) });
-        }
-      }
-
-      process.stdout.write(JSON.stringify({
-        results,
-        changes,
-        state: {
-          current: plain(doc.current()),
-          dirty: doc.isDirty(),
-          saving: doc.isSaving(),
-          editor: {
-            title: editor.title,
-            content: editor.mounted ? canon(editor.raw) : null,
-            readOnly: editor.readOnly,
-            shown: editor.shown,
-            mounted: editor.mounted,
-          },
-          drafts,
-          draftOps,
-          confirms,
-          statuses,
-          requests: requests.map((r) => ({ method: r.method, url: r.url, data: r.data })),
-          timers: timers.length,
-        },
-      }));
-    });
-    JS;
-
-    private static ?bool $nodeAvailable = null;
 
     // Scenario builders
 
@@ -358,9 +199,6 @@ final class OpenDocumentTest extends TestCase
      */
     private function scenario(array $steps, array $setup = []): array
     {
-        if (!self::nodeAvailable()) {
-            self::markTestSkipped('node is not installed');
-        }
         $scenario = [
             'clock' => $setup['clock'] ?? self::CLOCK,
             'routes' => array_merge(self::fixtureRoutes(), $setup['routes'] ?? []),
@@ -369,31 +207,7 @@ final class OpenDocumentTest extends TestCase
             'editor' => (object) ($setup['editor'] ?? []),
             'steps' => $steps,
         ];
-        $code = str_replace('__MODULE__', 'file://' . self::MODULE, self::DRIVER);
-        $process = proc_open(
-            ['node', '--input-type=module', '-e', $code],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-        );
-        self::assertIsResource($process);
-        fwrite($pipes[0], json_encode($scenario, JSON_THROW_ON_ERROR));
-        fclose($pipes[0]);
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        $exit = proc_close($process);
-        self::assertSame(0, $exit, "node failed: $stderr");
-        return json_decode((string) $stdout, true, 512, JSON_THROW_ON_ERROR);
-    }
-
-    private static function nodeAvailable(): bool
-    {
-        if (self::$nodeAvailable === null) {
-            exec('command -v node 2>/dev/null', $out, $code);
-            self::$nodeAvailable = $code === 0;
-        }
-        return self::$nodeAvailable;
+        return $this->node('open-document.mjs', $scenario);
     }
 
     /** @return list<string> */

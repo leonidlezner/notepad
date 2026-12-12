@@ -14,53 +14,15 @@ use PHPUnit\Framework\TestCase;
  */
 final class YoutubeIdTest extends TestCase
 {
+    use RunsNode;
+
     private const MODULE = __DIR__ . '/../public/static/notes/js/youtube.js';
     private const ID = 'dQw4w9WgXcQ';
 
-    private static ?bool $nodeAvailable = null;
-
     private function youtubeId(string $url): mixed
     {
-        if (!self::nodeAvailable()) {
-            self::markTestSkipped('node is not installed');
-        }
         $this->assertFileExists(self::MODULE, 'youtube.js must exist');
-        $code = <<<'JS'
-        import * as m from 'file://__MODULE__';
-        let input = '';
-        process.stdin.setEncoding('utf8');
-        process.stdin.on('data', (d) => { input += d; });
-        process.stdin.on('end', () => {
-          const { url } = JSON.parse(input);
-          process.stdout.write(JSON.stringify(m.youtubeId(url) ?? null));
-        });
-        JS;
-        $code = str_replace('__MODULE__', self::MODULE, $code);
-        $process = proc_open(
-            ['node', '--input-type=module', '-e', $code],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-        );
-        $this->assertIsResource($process);
-        fwrite($pipes[0], (string) json_encode(['url' => $url]));
-        fclose($pipes[0]);
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        $exit = proc_close($process);
-        $this->assertSame(0, $exit, "node failed: $stderr");
-        return json_decode((string) $stdout, true, 512, JSON_THROW_ON_ERROR);
-    }
-
-    private static function nodeAvailable(): bool
-    {
-        if (self::$nodeAvailable === null) {
-            $output = [];
-            exec('node --version 2>/dev/null', $output, $code);
-            self::$nodeAvailable = $code === 0;
-        }
-        return self::$nodeAvailable;
+        return $this->node('youtube-id.mjs', ['url' => $url]);
     }
 
     /** @return iterable<string, array{0: string}> */

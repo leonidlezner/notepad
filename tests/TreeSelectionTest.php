@@ -19,39 +19,7 @@ use PHPUnit\Framework\TestCase;
  */
 final class TreeSelectionTest extends TestCase
 {
-    private const MODULE = __DIR__ . '/../public/static/notes/js/tree-selection.js';
-
-    private const DRIVER = <<<'JS'
-    import * as mod from '__MODULE__';
-    let input = '';
-    process.stdin.setEncoding('utf8');
-    process.stdin.on('data', (d) => { input += d; });
-    process.stdin.on('end', () => {
-      const scenario = JSON.parse(input);
-      const data = { folders: scenario.folders, notes: scenario.notes };
-      const changes = [];
-      const tree = mod.createTreeSelection({
-        read: () => ({ folders: data.folders, notes: data.notes }),
-        onChange: (payload) => { changes.push(JSON.parse(JSON.stringify(payload))); },
-      });
-      const plain = (value) => (value === undefined ? null : JSON.parse(JSON.stringify(value)));
-      const results = scenario.steps.map((step) => {
-        if (step.mutate) {
-          const m = step.mutate;
-          if (m.folders) data.folders = m.folders;
-          if (m.notes) data.notes = m.notes;
-          if (m.removeNotes) data.notes = data.notes.filter((n) => !m.removeNotes.includes(n.id));
-          if (m.removeFolders) data.folders = data.folders.filter((f) => !m.removeFolders.includes(f.id));
-          return null;
-        }
-        if (step.get) return plain(tree[step.get]);
-        return plain(tree[step.call](...(step.args || [])));
-      });
-      process.stdout.write(JSON.stringify({ results, snapshot: plain(tree.snapshot()), changes }));
-    });
-    JS;
-
-    private static ?bool $nodeAvailable = null;
+    use RunsNode;
 
     /** @return array{folders: list<array<string, mixed>>, notes: list<array<string, mixed>>} */
     private static function tree(): array
@@ -90,35 +58,7 @@ final class TreeSelectionTest extends TestCase
     /** Runs the steps on a fresh instance over the fixture tree (or the given data). */
     private function scenario(array $steps, ?array $data = null): array
     {
-        if (!self::nodeAvailable()) {
-            self::markTestSkipped('node is not installed');
-        }
-        $scenario = ($data ?? self::tree()) + ['steps' => $steps];
-        $code = str_replace('__MODULE__', 'file://' . self::MODULE, self::DRIVER);
-        $process = proc_open(
-            ['node', '--input-type=module', '-e', $code],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-        );
-        self::assertIsResource($process);
-        fwrite($pipes[0], json_encode($scenario, JSON_THROW_ON_ERROR));
-        fclose($pipes[0]);
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        $exit = proc_close($process);
-        self::assertSame(0, $exit, "node failed: $stderr");
-        return json_decode((string) $stdout, true, 512, JSON_THROW_ON_ERROR);
-    }
-
-    private static function nodeAvailable(): bool
-    {
-        if (self::$nodeAvailable === null) {
-            exec('command -v node 2>/dev/null', $out, $code);
-            self::$nodeAvailable = $code === 0;
-        }
-        return self::$nodeAvailable;
+        return $this->node('tree-selection.mjs', ($data ?? self::tree()) + ['steps' => $steps]);
     }
 
     /** "folder:A" or "note:n1" for an item, null for null. */

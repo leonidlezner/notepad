@@ -15,7 +15,7 @@ use PHPUnit\Framework\TestCase;
  */
 final class ScrollMapTest extends TestCase
 {
-    private const MODULE = __DIR__ . '/../public/static/notes/js/scroll-map.js';
+    use RunsNode;
 
     /** Gap lines 2 and 5-9 are blank lines between the blocks. */
     private const BLOCKS = [
@@ -30,53 +30,9 @@ final class ScrollMapTest extends TestCase
         ['startLine' => 3, 'endLine' => 43, 'top' => 40, 'height' => 4000],
     ];
 
-    private static ?bool $nodeAvailable = null;
-
     private function call(string $fn, array $args): mixed
     {
-        if (!self::nodeAvailable()) {
-            self::markTestSkipped('node is not installed');
-        }
-        $module = self::MODULE;
-        $code = str_replace(
-            '__MODULE__',
-            'file://' . $module,
-            <<<'JS'
-            import * as m from '__MODULE__';
-            let input = '';
-            process.stdin.setEncoding('utf8');
-            process.stdin.on('data', (d) => { input += d; });
-            process.stdin.on('end', () => {
-              const { fn, args } = JSON.parse(input);
-              const result = m[fn](...args);
-              process.stdout.write(JSON.stringify(result === undefined ? null : result));
-            });
-            JS,
-        );
-        $process = proc_open(
-            ['node', '--input-type=module', '-e', $code],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-        );
-        self::assertIsResource($process);
-        fwrite($pipes[0], json_encode(['fn' => $fn, 'args' => $args], JSON_THROW_ON_ERROR));
-        fclose($pipes[0]);
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        $exit = proc_close($process);
-        self::assertSame(0, $exit, "node failed: $stderr");
-        return json_decode((string) $stdout, true, 512, JSON_THROW_ON_ERROR);
-    }
-
-    private static function nodeAvailable(): bool
-    {
-        if (self::$nodeAvailable === null) {
-            exec('command -v node 2>/dev/null', $out, $code);
-            self::$nodeAvailable = $code === 0;
-        }
-        return self::$nodeAvailable;
+        return $this->node('scroll-map.mjs', ['fn' => $fn, 'args' => $args]);
     }
 
     private function top(float $line, array $blocks = self::BLOCKS): mixed
