@@ -8,7 +8,7 @@ use PDO;
 
 final class NoteController
 {
-    public function __construct(private PDO $pdo, private FolderRepository $folders, private NoteRepository $notes, private UserRepository $users)
+    public function __construct(private PDO $pdo, private FolderRepository $folders, private NoteRepository $notes, private UserRepository $users, private TrashService $trash)
     {
     }
 
@@ -78,10 +78,7 @@ final class NoteController
      */
     private function delete(Request $request, int $owner, array $params): Response
     {
-        $note = $this->own($owner, $params['id']);
-        $this->users->locked($owner, function () use ($owner, $note): void {
-            $this->notes->delete($owner, [$note['id']]);
-        });
+        $this->trash->bin($owner, [], [strtolower($params['id'])]);
         return new Response(204);
     }
 

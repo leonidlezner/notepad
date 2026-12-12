@@ -4,14 +4,38 @@ declare(strict_types=1);
 
 namespace Notebook;
 
-/** Restoring from the bin and emptying it, coordinating the folder and note repositories under the user's lock. */
+use PDO;
+
+/** Moving items to the bin, restoring them and emptying it, coordinating the repositories under the user's lock. */
 final class TrashService
 {
     public function __construct(
         private FolderRepository $folders,
         private NoteRepository $notes,
         private UserRepository $users,
+        private PDO $pdo,
     ) {
+    }
+
+    /**
+     * Moves the items to the bin, all or nothing, with one timestamp. A folder takes everything inside it along.
+     * Items that are selected inside another selected folder are not acted on separately.
+     *
+     * @param list<string> $folderIds
+     * @param list<string> $noteIds
+     * @return array{folders: int, notes: int} the selected top-level folders and notes that were binned
+     * @throws NotFound when any item is missing, binned already or not the owner's; nothing is binned then
+     */
+    public function bin(int $owner, array $folderIds, array $noteIds): array
+    {
+        return $this->users->locked($owner, function () use ($owner, $folderIds, $noteIds): array {
+            $graph = FolderGraph::fromParents($this->folders->parents($owner));
+            $selection = BulkSelection::resolve($graph, $this->notes->byIds($owner, $noteIds), $folderIds, $noteIds);
+            $at = Database::now($this->pdo);
+            $this->notes->delete($owner, array_keys($selection->notes), $at);
+            $this->folders->delete($owner, $selection->folders, $at);
+            return ['folders' => count($selection->folders), 'notes' => count($selection->notes)];
+        });
     }
 
     /**

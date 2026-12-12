@@ -14,3 +14,6 @@ Notes were Markdown only: the editor, the preview and their toolbar buttons were
 
 ## Consequences
 A new document type is one module, one registry entry and one PHP constant. The Markdown libraries (marked, DOMPurify, CodeMirror) are still classic scripts in the page. Code that mixes the item kind and the document type calls the latter `docType`.
+
+## Update (December 2026)
+The host described above is now: `type-host.js` (mounting and switching the type modules), `controls.js` (toolbar button states), and for the open document `open-document.js` (the pure lifecycle: open, close, dirty state, drafts and autosave, save with the 409 dialog, the discard prompt, the last-request-wins counter) with its wiring module `document.js`; `session.js`, `documents.js` and `save.js` no longer exist. Creation is one `+` button that opens the create menu (one entry per creatable type, then New folder) instead of one button per type. The module contract and the decisions about the data are unchanged.

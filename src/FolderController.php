@@ -10,6 +10,7 @@ final class FolderController
         private FolderRepository $folders,
         private NoteRepository $notes,
         private UserRepository $users,
+        private TrashService $trash,
     ) {
     }
 
@@ -73,10 +74,7 @@ final class FolderController
      */
     private function delete(Request $request, int $owner, array $params): Response
     {
-        $folder = $this->own($owner, $params['id']);
-        $this->users->locked($owner, function () use ($owner, $folder): void {
-            $this->folders->delete($owner, [$folder['id']]);
-        });
+        $this->trash->bin($owner, [strtolower($params['id'])], []);
         return new Response(204);
     }
 

@@ -58,12 +58,13 @@ final class App
         $folders = new FolderRepository($this->pdo);
         $notes = new NoteRepository($this->pdo);
         (new TreeController($folders, $notes))->register($this->router, $guard);
-        (new FolderController($folders, $notes, $this->users))->register($this->router, $guard);
-        (new NoteController($this->pdo, $folders, $notes, $this->users))->register($this->router, $guard);
+        $trash = new TrashService($folders, $notes, $this->users, $this->pdo);
+        (new FolderController($folders, $notes, $this->users, $trash))->register($this->router, $guard);
+        (new NoteController($this->pdo, $folders, $notes, $this->users, $trash))->register($this->router, $guard);
         (new LibraryController(new LibraryRepository($this->pdo)))->register($this->router, $guard);
-        (new BinController($folders, $notes, new TrashService($folders, $notes, $this->users)))->register($this->router, $guard);
+        (new BinController($folders, $notes, $trash))->register($this->router, $guard);
         (new LinkPreviewController($this->pageFetcher ?? PageFetcher::live(), new LinkPreviewLimiter($this->pdo), new ImageRepository($this->pdo)))->register($this->router, $guard);
-        (new BulkController($this->pdo, $folders, $notes, $this->users))->register($this->router, $guard);
+        (new BulkController($folders, $notes, $this->users, $trash))->register($this->router, $guard);
     }
 
     public function sessions(): Sessions
