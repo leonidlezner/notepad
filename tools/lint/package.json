@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "ESLint for the frontend modules in public/static/notes/js. Run: npm ci && npm run lint",
   "scripts": {
-    "lint": "cd ../.. && tools/lint/node_modules/.bin/eslint -c tools/lint/eslint.config.js public/static/notes/js public/static/notes/library-return.js tools/excalidraw/src tools/codemirror/entry.js"
+    "lint": "cd ../.. && tools/lint/node_modules/.bin/eslint -c tools/lint/eslint.config.js public/static/notes/js public/static/notes/library-return.js tools/excalidraw/src tools/codemirror/entry.js tests/js"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

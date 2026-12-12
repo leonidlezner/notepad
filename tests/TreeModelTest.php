@@ -18,42 +18,7 @@ use PHPUnit\Framework\TestCase;
  */
 final class TreeModelTest extends TestCase
 {
-    private const MODEL_MODULE = __DIR__ . '/../public/static/notes/js/tree-model.js';
-    private const GRAPH_MODULE = __DIR__ . '/../public/static/notes/js/tree-graph.js';
-
-    private const MODEL_DRIVER = <<<'JS'
-    import * as mod from '__MODULE__';
-    let input = '';
-    process.stdin.setEncoding('utf8');
-    process.stdin.on('data', (d) => { input += d; });
-    process.stdin.on('end', () => {
-      const scenario = JSON.parse(input);
-      const plain = (value) => (value === undefined ? null : JSON.parse(JSON.stringify(value)));
-      const changes = [];
-      let model = null;
-      const state = () => ({ folders: plain(model.folders()), notes: plain(model.notes()) });
-      model = mod.createTreeModel({ onChange: () => changes.push(state()) });
-      model.load({ folders: scenario.folders, notes: scenario.notes });
-      changes.length = 0;
-      const results = scenario.steps.map((step) => plain(model[step.call](...(step.args || []))));
-      process.stdout.write(JSON.stringify({ results, snapshot: state(), changes }));
-    });
-    JS;
-
-    private const GRAPH_DRIVER = <<<'JS'
-    import * as mod from '__MODULE__';
-    let input = '';
-    process.stdin.setEncoding('utf8');
-    process.stdin.on('data', (d) => { input += d; });
-    process.stdin.on('end', () => {
-      const scenario = JSON.parse(input);
-      const plain = (value) => (value === undefined ? null : JSON.parse(JSON.stringify(value)));
-      const results = scenario.steps.map((step) => plain(mod[step.call](scenario.folders, ...(step.args || []))));
-      process.stdout.write(JSON.stringify({ results }));
-    });
-    JS;
-
-    private static ?bool $nodeAvailable = null;
+    use RunsNode;
 
     /** @return array{folders: list<array<string, mixed>>, notes: list<array<string, mixed>>} */
     private static function tree(): array
@@ -97,65 +62,18 @@ final class TreeModelTest extends TestCase
     /** @param array<string, mixed>|null $data */
     private function model(array $steps, ?array $data = null): array
     {
-        return $this->runModule(
-            self::MODEL_DRIVER,
-            self::MODEL_MODULE,
-            ($data ?? self::tree()) + ['steps' => $steps],
-        );
+        return $this->runModule('tree-model.mjs', ($data ?? self::tree()) + ['steps' => $steps]);
     }
 
     /** @param list<array<string, mixed>> $folders */
     private function graph(array $steps, array $folders): array
     {
-        return $this->runModule(self::GRAPH_DRIVER, self::GRAPH_MODULE, ['folders' => $folders, 'steps' => $steps]);
+        return $this->runModule('tree-graph.mjs', ['folders' => $folders, 'steps' => $steps]);
     }
 
-    private function runModule(string $driver, string $module, array $scenario): array
+    private function runModule(string $driver, array $scenario): array
     {
-        if (!self::nodeAvailable()) {
-            self::markTestSkipped('node is not installed');
-        }
-        $code = str_replace('__MODULE__', 'file://' . $module, $driver);
-        $process = proc_open(
-            ['node', '--input-type=module', '-e', $code],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-        );
-        self::assertIsResource($process);
-        fwrite($pipes[0], json_encode($scenario, JSON_THROW_ON_ERROR));
-        fclose($pipes[0]);
-        stream_set_blocking($pipes[1], false);
-        stream_set_blocking($pipes[2], false);
-        $stdout = '';
-        $stderr = '';
-        $deadline = microtime(true) + 20;
-        do {
-            $status = proc_get_status($process);
-            $stdout .= stream_get_contents($pipes[1]);
-            $stderr .= stream_get_contents($pipes[2]);
-            if ($status['running'] && microtime(true) > $deadline) {
-                proc_terminate($process, 9);
-                proc_close($process);
-                self::fail('node did not finish within 20 seconds (infinite loop in the module?)');
-            }
-            if ($status['running']) {
-                usleep(2000);
-            }
-        } while ($status['running']);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        proc_close($process);
-        self::assertSame(0, $status['exitcode'], "node failed: $stderr");
-        return json_decode($stdout, true, 512, JSON_THROW_ON_ERROR);
-    }
-
-    private static function nodeAvailable(): bool
-    {
-        if (self::$nodeAvailable === null) {
-            exec('command -v node 2>/dev/null', $out, $code);
-            self::$nodeAvailable = $code === 0;
-        }
-        return self::$nodeAvailable;
+        return $this->node($driver, $scenario, 20);
     }
 
     /** @return list<string> */

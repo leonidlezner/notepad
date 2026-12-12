@@ -34,51 +34,7 @@ use PHPUnit\Framework\TestCase;
  */
 final class PreferenceTest extends TestCase
 {
-    private const MODULE = __DIR__ . '/../public/static/notes/js/preference.js';
-
-    private const DRIVER = <<<'JS'
-    import * as mod from '__MODULE__';
-    let input = '';
-    process.stdin.setEncoding('utf8');
-    process.stdin.on('data', (d) => { input += d; });
-    process.stdin.on('end', () => {
-      const s = JSON.parse(input);
-      const plain = (value) => (value === undefined ? null : JSON.parse(JSON.stringify(value)));
-      const normalizers = {
-        bin: (stored) => ({
-          collapsed: stored.collapsed === true,
-          height: Number.isFinite(stored.height) && stored.height >= 60 ? stored.height : null,
-        }),
-      };
-      const log = [];
-      const data = { ...(s.storage || {}) };
-      const storage = {
-        getItem(key) {
-          log.push({ op: 'getItem', key });
-          if (s.throwOnGet) throw new Error('storage blocked');
-          return Object.prototype.hasOwnProperty.call(data, key) ? data[key] : null;
-        },
-        setItem(key, value) {
-          log.push({ op: 'setItem', key, value: String(value) });
-          if (s.throwOnSet) throw new Error('quota exceeded');
-          data[key] = String(value);
-        },
-      };
-      const f = s.format;
-      const options = f.normalize ? { ...f.options, normalize: normalizers[f.normalize] } : f.options;
-      const pref = mod.createPreference({ storage, key: s.key, ...mod[f.helper](options) });
-      const results = s.steps.map((step) => {
-        try {
-          return plain(pref[step.call](...(step.args || [])));
-        } catch (e) {
-          return { threw: e.message };
-        }
-      });
-      process.stdout.write(JSON.stringify({ results, storage: data, log }));
-    });
-    JS;
-
-    private static ?bool $nodeAvailable = null;
+    use RunsNode;
 
     /**
      * One entry per format: the format helper call, the key, a valid stored string and the value it reads as, an
@@ -164,9 +120,7 @@ final class PreferenceTest extends TestCase
 
     protected function setUp(): void
     {
-        if (!self::nodeAvailable()) {
-            self::markTestSkipped('node is not installed');
-        }
+        $this->requireNode();
     }
 
     // Shared rules, once per format
@@ -386,30 +340,6 @@ final class PreferenceTest extends TestCase
 
     private function drive(array $scenario): array
     {
-        $code = str_replace('__MODULE__', 'file://' . self::MODULE, self::DRIVER);
-        $process = proc_open(
-            ['node', '--input-type=module', '-e', $code],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-        );
-        self::assertIsResource($process);
-        fwrite($pipes[0], json_encode($scenario, JSON_THROW_ON_ERROR));
-        fclose($pipes[0]);
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        $exit = proc_close($process);
-        self::assertSame(0, $exit, "node failed: $stderr");
-        return json_decode((string) $stdout, true, 512, JSON_THROW_ON_ERROR);
-    }
-
-    private static function nodeAvailable(): bool
-    {
-        if (self::$nodeAvailable === null) {
-            exec('command -v node 2>/dev/null', $out, $code);
-            self::$nodeAvailable = $code === 0;
-        }
-        return self::$nodeAvailable;
+        return $this->node('preference.mjs', $scenario);
     }
 }

@@ -13,52 +13,12 @@ use PHPUnit\Framework\TestCase;
  */
 final class EventsTest extends TestCase
 {
-    private const MODULE = __DIR__ . '/../public/static/notes/js/events.js';
-
-    private static ?bool $nodeAvailable = null;
+    use RunsNode;
 
     /** Runs the body inside an async function that has the module as `m`; returns its JSON result. */
     private function js(string $body): mixed
     {
-        if (!self::nodeAvailable()) {
-            self::markTestSkipped('node is not installed');
-        }
-        $code = str_replace(
-            ['__MODULE__', '__BODY__'],
-            ['file://' . self::MODULE, $body],
-            <<<'JS'
-            import * as m from '__MODULE__';
-            (async () => {
-            __BODY__
-            })().then(
-              (r) => process.stdout.write(JSON.stringify(r === undefined ? null : r)),
-              (e) => { process.stderr.write(String(e && e.stack ? e.stack : e)); process.exitCode = 1; },
-            );
-            JS,
-        );
-        $process = proc_open(
-            ['node', '--input-type=module', '-e', $code],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-        );
-        self::assertIsResource($process);
-        fclose($pipes[0]);
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        $exit = proc_close($process);
-        self::assertSame(0, $exit, "node failed: $stderr");
-        return json_decode((string) $stdout, true, 512, JSON_THROW_ON_ERROR);
-    }
-
-    private static function nodeAvailable(): bool
-    {
-        if (self::$nodeAvailable === null) {
-            exec('command -v node 2>/dev/null', $out, $code);
-            self::$nodeAvailable = $code === 0;
-        }
-        return self::$nodeAvailable;
+        return $this->node('events.mjs', ['body' => $body]);
     }
 
     public function testListenersRunInRegistrationOrderWithArguments(): void

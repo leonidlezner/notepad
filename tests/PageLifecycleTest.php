@@ -115,9 +115,7 @@ use PHPUnit\Framework\TestCase;
  */
 final class PageLifecycleTest extends TestCase
 {
-    private const MODULE = __DIR__ . '/../public/static/notes/js/page-lifecycle.js';
-    private const MODEL = __DIR__ . '/../public/static/notes/js/tree-model.js';
-    private const SELECTION = __DIR__ . '/../public/static/notes/js/tree-selection.js';
+    use RunsNode;
 
     /** Trace of a first load that finds nothing stored and no URL note, up to (excluding) the restore. */
     private const HEAD = [
@@ -135,184 +133,6 @@ final class PageLifecycleTest extends TestCase
         'model.load',
         'drafts.removeOrphans',
     ];
-
-    private const DRIVER = <<<'JS'
-    import * as mod from '__MODULE__';
-    import { createTreeModel } from '__MODEL__';
-    import { createTreeSelection } from '__SELECTION__';
-    let input = '';
-    process.stdin.setEncoding('utf8');
-    process.stdin.on('data', (d) => { input += d; });
-    process.stdin.on('end', async () => {
-      const scenario = JSON.parse(input);
-      const plain = (value) => (value === undefined ? null : JSON.parse(JSON.stringify(value)));
-      const flush = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r)); };
-      const SYNC = ['leaving', 'logout', 'persist'];
-      const log = [];
-      const op = (port, name, ...args) => { log.push({ port, op: name, args: plain(args) }); };
-      const requests = [];
-      const hits = {};
-      const routes = scenario.routes || {};
-      const answers = [...(scenario.answers || [])];
-      const pending = {};
-      const drafts = [...(scenario.drafts || [])];
-      const docState = { current: null, discardOk: true, ...(scenario.doc || {}) };
-      const urlState = { noteId: null, delta: 0, ...(scenario.url || {}) };
-      let storedView = plain(scenario.view);
-      let storedExpanded = plain(scenario.expanded);
-
-      const rawModel = createTreeModel();
-      const rawSelection = createTreeSelection({
-        read: () => ({ folders: rawModel.folders(), notes: rawModel.notes() }),
-      });
-      const spy = (target, port, methods) => new Proxy(target, {
-        get(obj, key) {
-          const value = obj[key];
-          if (typeof value !== 'function') return value;
-          if (!methods.includes(key)) return value.bind(obj);
-          return (...args) => {
-            op(port, key);
-            return value.apply(obj, args);
-          };
-        },
-      });
-      const known = (id) => rawModel.notes().some((n) => n.id === id);
-
-      const apiPort = (method, url) => {
-        const key = `${method} ${url}`;
-        hits[key] = (hits[key] || 0) + 1;
-        const list = routes[key] || [];
-        const scripted = list.length
-          ? list[Math.min(hits[key], list.length) - 1]
-          : { status: 599, data: { error: 'no route ' + key } };
-        log.push({ port: 'api', method, url });
-        const entry = { scripted, resolve: null };
-        requests.push(entry);
-        const respond = (r) => ({ status: r.status, ok: r.status >= 200 && r.status < 300, data: plain(r.data) });
-        if (scripted.defer) return new Promise((resolve) => { entry.resolve = (r) => resolve(respond(r)); });
-        return Promise.resolve(respond(scripted));
-      };
-
-      const ports = {
-        api: apiPort,
-        status: (message, isError) => { log.push({ port: 'status', message, isError: !!isError }); },
-        confirm: (message) => {
-          const answer = answers.length ? !!answers.shift() : false;
-          log.push({ port: 'confirm', message });
-          return answer;
-        },
-        bin: { load: async () => { op('bin', 'load'); } },
-        model: spy(rawModel, 'model', ['load']),
-        selection: spy(rawSelection, 'selection', ['restore']),
-        doc: {
-          current: () => (docState.current ? { ...docState.current } : null),
-          open: async (id, opts) => {
-            op('doc', 'open', id, opts?.nav ?? null);
-            docState.current = { id };
-            return { ok: true };
-          },
-          close: () => { op('doc', 'close'); docState.current = null; },
-          cancelPending: () => { op('doc', 'cancelPending'); },
-          confirmDiscard: () => { op('doc', 'confirmDiscard'); return { ok: docState.discardOk }; },
-          flushDraft: () => { op('doc', 'flushDraft'); },
-        },
-        drafts: {
-          ids: () => { op('drafts', 'ids'); return [...drafts]; },
-          liveIds: () => { op('drafts', 'liveIds'); return drafts.filter((id) => known(id)); },
-          remove: (id) => {
-            op('drafts', 'remove', id);
-            const at = drafts.indexOf(id);
-            if (at >= 0) drafts.splice(at, 1);
-          },
-          removeOrphans: () => {
-            op('drafts', 'removeOrphans');
-            for (const id of [...drafts]) {
-              if (!known(id)) drafts.splice(drafts.indexOf(id), 1);
-            }
-          },
-        },
-        view: {
-          read: () => { op('view', 'read'); return plain(storedView); },
-          write: (view) => { op('view', 'write'); storedView = plain(view); },
-          clear: () => { op('view', 'clear'); storedView = null; },
-        },
-        expanded: {
-          read: () => { op('expanded', 'read'); return plain(storedExpanded) || []; },
-          write: (ids) => { op('expanded', 'write'); storedExpanded = plain(ids); },
-        },
-        url: {
-          noteId: () => urlState.noteId,
-          arrivedAt: () => { op('url', 'arrivedAt'); return urlState.delta; },
-          undoMove: (delta) => { op('url', 'undoMove', delta); },
-        },
-      };
-
-      const page = mod.createPageLifecycle(ports);
-      const results = [];
-      for (const step of scenario.steps) {
-        try {
-          if (step.call) {
-            const value = page[step.call](...(step.args || []));
-            if (SYNC.includes(step.call) && value && typeof value.then === 'function') {
-              throw new Error(`${step.call} must be synchronous`);
-            }
-            if (step.name) {
-              pending[step.name] = Promise.resolve(value);
-              pending[step.name].catch(() => {});
-              results.push(null);
-            } else {
-              results.push(plain(await value));
-            }
-          } else if (step.await) {
-            results.push(plain(await pending[step.await]));
-          } else if (step.resolve !== undefined) {
-            const entry = requests[step.resolve];
-            entry.resolve({ ...entry.scripted, ...(step.with || {}) });
-            await flush();
-            results.push(null);
-          } else if (step.sel) {
-            results.push(plain(rawSelection[step.sel](...(step.args || []))));
-          } else if (step.doc) {
-            Object.assign(docState, step.doc);
-            results.push(null);
-          } else if (step.url) {
-            Object.assign(urlState, step.url);
-            results.push(null);
-          } else if (step.drafts) {
-            drafts.splice(0, drafts.length, ...step.drafts);
-            results.push(null);
-          } else if (step.setView !== undefined) {
-            storedView = plain(step.setView);
-            results.push(null);
-          } else if (step.setExpanded !== undefined) {
-            storedExpanded = plain(step.setExpanded);
-            results.push(null);
-          } else if (step.answers) {
-            answers.push(...step.answers);
-            results.push(null);
-          } else {
-            results.push({ error: 'unknown step ' + JSON.stringify(step) });
-          }
-        } catch (error) {
-          results.push({ error: String((error && error.message) || error) });
-        }
-      }
-
-      process.stdout.write(JSON.stringify({
-        results,
-        log,
-        state: {
-          view: plain(storedView),
-          expanded: plain(storedExpanded),
-          drafts: [...drafts],
-          doc: docState.current ? { ...docState.current } : null,
-          selection: plain(rawSelection.snapshot()),
-        },
-      }));
-    });
-    JS;
-
-    private static ?bool $nodeAvailable = null;
 
     // Scenario builders
 
@@ -451,9 +271,6 @@ final class PageLifecycleTest extends TestCase
      */
     private function scenario(array $steps, array $setup = []): array
     {
-        if (!self::nodeAvailable()) {
-            self::markTestSkipped('node is not installed');
-        }
         $scenario = [
             'routes' => array_merge(self::fixtureRoutes(), $setup['routes'] ?? []),
             'answers' => $setup['answers'] ?? [],
@@ -464,35 +281,7 @@ final class PageLifecycleTest extends TestCase
             'doc' => (object) ($setup['doc'] ?? []),
             'steps' => $steps,
         ];
-        $code = str_replace(
-            ['__MODULE__', '__MODEL__', '__SELECTION__'],
-            ['file://' . self::MODULE, 'file://' . self::MODEL, 'file://' . self::SELECTION],
-            self::DRIVER,
-        );
-        $process = proc_open(
-            ['node', '--input-type=module', '-e', $code],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-        );
-        self::assertIsResource($process);
-        fwrite($pipes[0], json_encode($scenario, JSON_THROW_ON_ERROR));
-        fclose($pipes[0]);
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        $exit = proc_close($process);
-        self::assertSame(0, $exit, "node failed: $stderr");
-        return json_decode((string) $stdout, true, 512, JSON_THROW_ON_ERROR);
-    }
-
-    private static function nodeAvailable(): bool
-    {
-        if (self::$nodeAvailable === null) {
-            exec('command -v node 2>/dev/null', $out, $code);
-            self::$nodeAvailable = $code === 0;
-        }
-        return self::$nodeAvailable;
+        return $this->node('page-lifecycle.mjs', $scenario);
     }
 
     /** @return list<string> */

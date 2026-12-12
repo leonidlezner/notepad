@@ -71,96 +71,9 @@ use PHPUnit\Framework\TestCase;
  */
 final class FeedEntriesTest extends TestCase
 {
-    private const MODULE = __DIR__ . '/../public/static/notes/js/feed-entries.js';
+    use RunsNode;
 
     private const CLOCK = 1780000000000;
-
-    private const DRIVER = <<<'JS'
-    import * as mod from '__MODULE__';
-    let input = '';
-    process.stdin.setEncoding('utf8');
-    process.stdin.on('data', (d) => { input += d; });
-    process.stdin.on('end', async () => {
-      const scenario = JSON.parse(input);
-      const plain = (value) => (value === undefined ? null : JSON.parse(JSON.stringify(value)));
-      const flush = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
-      const firstLinkOf = (text) => { const m = /https?:\/\/\S+/i.exec(text); return m ? m[0] : null; };
-      const defaultPreview = (url) => ({ url, title: 'Preview of ' + url });
-
-      let clock = scenario.clock;
-      let ids = 0;
-      const changes = [];
-      const requests = [];
-      const scripted = [...(scenario.previews || [])];
-
-      const ports = {
-        firstLink: (text) => firstLinkOf(text),
-        fetchPreview: (url) => {
-          const answer = scripted.length ? scripted[Math.min(requests.length, scripted.length - 1)] : {};
-          const request = { url, resolve: null };
-          requests.push(request);
-          const valueOf = (override) => {
-            if ('value' in override) return override.value;
-            if ('value' in answer) return answer.value;
-            return defaultPreview(url);
-          };
-          if (answer.defer) {
-            return new Promise((resolve) => { request.resolve = (override) => resolve(plain(valueOf(override))); });
-          }
-          return Promise.resolve(plain(valueOf({})));
-        },
-        newId: () => 'e' + (++ids),
-        now: () => new Date(clock).toISOString(),
-        onChange: (change) => { changes.push(plain(change)); },
-      };
-
-      const feed = mod.createFeedEntries(ports);
-      const pending = {};
-      const results = [];
-      for (const step of scenario.steps) {
-        try {
-          if (step.call) {
-            const value = feed[step.call](...(step.args || []));
-            if (step.name) {
-              pending[step.name] = Promise.resolve(value);
-              pending[step.name].catch(() => {});
-              results.push(null);
-            } else {
-              results.push(plain(await value));
-            }
-          } else if (step.await) {
-            results.push(plain(await pending[step.await]));
-          } else if (step.resolve !== undefined) {
-            requests[step.resolve].resolve(step);
-            await flush();
-            results.push(null);
-          } else if (step.advance !== undefined) {
-            clock += step.advance;
-            results.push(null);
-          } else {
-            results.push({ error: 'unknown step ' + JSON.stringify(step) });
-          }
-        } catch (error) {
-          results.push({ error: String((error && error.message) || error) });
-        }
-      }
-
-      process.stdout.write(JSON.stringify({
-        results,
-        changes,
-        state: {
-          entries: plain(feed.entries()),
-          editing: plain(feed.editing()),
-          busy: plain(feed.busy()),
-          readOnly: feed.readOnly(),
-          serialize: feed.serialize(),
-          requests: requests.map((r) => r.url),
-        },
-      }));
-    });
-    JS;
-
-    private static ?bool $nodeAvailable = null;
 
     // Scenario builders
 
@@ -223,39 +136,12 @@ final class FeedEntriesTest extends TestCase
      */
     private function scenario(array $steps, array $previews = []): array
     {
-        if (!self::nodeAvailable()) {
-            self::markTestSkipped('node is not installed');
-        }
         $scenario = [
             'clock' => self::CLOCK,
             'previews' => $previews,
             'steps' => $steps,
         ];
-        $code = str_replace('__MODULE__', 'file://' . self::MODULE, self::DRIVER);
-        $process = proc_open(
-            ['node', '--input-type=module', '-e', $code],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-        );
-        self::assertIsResource($process);
-        fwrite($pipes[0], json_encode($scenario, JSON_THROW_ON_ERROR));
-        fclose($pipes[0]);
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        $exit = proc_close($process);
-        self::assertSame(0, $exit, "node failed: $stderr");
-        return json_decode((string) $stdout, true, 512, JSON_THROW_ON_ERROR);
-    }
-
-    private static function nodeAvailable(): bool
-    {
-        if (self::$nodeAvailable === null) {
-            exec('command -v node 2>/dev/null', $out, $code);
-            self::$nodeAvailable = $code === 0;
-        }
-        return self::$nodeAvailable;
+        return $this->node('feed-entries.mjs', $scenario);
     }
 
     /** @return list<string> */

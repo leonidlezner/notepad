@@ -36,70 +36,11 @@ use PHPUnit\Framework\TestCase;
  */
 final class DividerTest extends TestCase
 {
-    private const MODULE = __DIR__ . '/../public/static/notes/js/divider.js';
-
-    private const DRIVER = <<<'JS'
-    import { wireDivider } from '__MODULE__';
-    let input = '';
-    process.stdin.setEncoding('utf8');
-    process.stdin.on('data', (d) => { input += d; });
-    process.stdin.on('end', () => {
-      const s = JSON.parse(input);
-      const log = [];
-      const root = new EventTarget();
-      let grabValue = s.grabFromValue;
-      const mount = (name) => {
-        const element = new EventTarget();
-        element.getBoundingClientRect = () => ({ left: s.rect.left, top: s.rect.top, right: 0, bottom: 0, width: 0, height: 0 });
-        let value = s.initial;
-        const size = {
-          read: () => value,
-          write: (next) => { log.push({ op: 'write', on: name, value: next }); value = next; },
-          store: () => { log.push({ op: 'store', on: name, value }); },
-        };
-        const config = {
-          axis: s.axis, keys: s.keys, step: s.step, size,
-          fromPointer: (pointer, grab) => { log.push({ op: 'fromPointer', on: name, pointer, grab }); return pointer - grab; },
-        };
-        if (s.grabFromValue !== null) {
-          config.grabFrom = () => { log.push({ op: 'grabFrom', on: name }); return grabValue; };
-        }
-        if (s.reset) {
-          config.reset = () => { log.push({ op: 'reset', on: name }); value = s.resetValue; };
-        }
-        wireDivider(element, config, { root });
-        return { element, state: () => value };
-      };
-      const dividers = { element: mount('element') };
-      if (s.second) dividers.elementB = mount('elementB');
-      for (const ev of s.events) {
-        if (ev.type === 'setGrabFrom') { grabValue = ev.value; continue; }
-        const target = ev.on === 'root' ? root : dividers[ev.on].element;
-        const event = Object.assign(new Event(ev.type, { cancelable: true }), {
-          clientX: ev.clientX, clientY: ev.clientY, key: ev.key,
-        });
-        const entry = { op: 'event', on: ev.on, type: ev.type, prevented: false };
-        log.push(entry);
-        const prevent = event.preventDefault;
-        event.preventDefault = () => {
-          log.push({ op: 'preventDefault', on: ev.on, type: ev.type });
-          prevent.call(event);
-        };
-        target.dispatchEvent(event);
-        entry.prevented = event.defaultPrevented;
-      }
-      const states = Object.fromEntries(Object.entries(dividers).map(([name, d]) => [name, d.state()]));
-      process.stdout.write(JSON.stringify({ log, states }));
-    });
-    JS;
-
-    private static ?bool $nodeAvailable = null;
+    use RunsNode;
 
     protected function setUp(): void
     {
-        if (!self::nodeAvailable()) {
-            self::markTestSkipped('node is not installed');
-        }
+        $this->requireNode();
     }
 
     // Mouse drag
@@ -402,31 +343,6 @@ final class DividerTest extends TestCase
 
     private function drive(array $scenario): array
     {
-        $code = str_replace('__MODULE__', 'file://' . self::MODULE, self::DRIVER);
-        $process = proc_open(
-            ['node', '--input-type=module', '-e', $code],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-        );
-        self::assertIsResource($process);
-        fwrite($pipes[0], json_encode($scenario, JSON_THROW_ON_ERROR));
-        fclose($pipes[0]);
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        $exit = proc_close($process);
-        self::assertSame(0, $exit, "node failed: $stderr");
-        $out = json_decode((string) $stdout, true, 512, JSON_THROW_ON_ERROR);
-        return $out;
-    }
-
-    private static function nodeAvailable(): bool
-    {
-        if (self::$nodeAvailable === null) {
-            exec('command -v node 2>/dev/null', $out, $code);
-            self::$nodeAvailable = $code === 0;
-        }
-        return self::$nodeAvailable;
+        return $this->node('divider.mjs', $scenario);
     }
 }

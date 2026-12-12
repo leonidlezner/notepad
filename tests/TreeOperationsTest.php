@@ -107,187 +107,10 @@ use PHPUnit\Framework\TestCase;
  */
 final class TreeOperationsTest extends TestCase
 {
+    use RunsNode;
+
     private const MODULE = __DIR__ . '/../public/static/notes/js/tree-operations.js';
-    private const MODEL = __DIR__ . '/../public/static/notes/js/tree-model.js';
-    private const SELECTION = __DIR__ . '/../public/static/notes/js/tree-selection.js';
 
-    private const DRIVER = <<<'JS'
-    import * as mod from '__MODULE__';
-    import { createTreeModel } from '__MODEL__';
-    import { createTreeSelection } from '__SELECTION__';
-    let input = '';
-    process.stdin.setEncoding('utf8');
-    process.stdin.on('data', (d) => { input += d; });
-    process.stdin.on('end', async () => {
-      const scenario = JSON.parse(input);
-      const plain = (value) => (value === undefined ? null : JSON.parse(JSON.stringify(value)));
-      const flush = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r)); };
-      const log = [];
-      const record = (entry) => { log.push(plain(entry)); };
-      const changes = [];
-      const requests = [];
-      const hits = {};
-      const routes = scenario.routes || {};
-      const answers = [...(scenario.answers || [])];
-      const pending = {};
-      const labels = { markdown: 'note', feed: 'feed', excalidraw: 'drawing' };
-      const drafts = [...(scenario.drafts || [])];
-      const docState = { current: null, dirty: false, discardOk: true, ...(scenario.doc || {}) };
-      const binState = { count: scenario.bin || 0 };
-      let frozen = null;
-
-      const rawModel = createTreeModel();
-      rawModel.load({ folders: scenario.folders || [], notes: scenario.notes || [] });
-      const rawSelection = createTreeSelection({
-        read: () => frozen || { folders: rawModel.folders(), notes: rawModel.notes() },
-      });
-      const spy = (target, port, methods) => new Proxy(target, {
-        get(obj, key) {
-          const value = obj[key];
-          if (typeof value !== 'function') return value;
-          if (!methods.includes(key)) return value.bind(obj);
-          return (...args) => {
-            record({ port, op: key, args });
-            return value.apply(obj, args);
-          };
-        },
-      });
-
-      const apiPort = (method, url, data) => {
-        const key = `${method} ${url}`;
-        hits[key] = (hits[key] || 0) + 1;
-        const list = routes[key] || [];
-        const scripted = list.length
-          ? list[Math.min(hits[key], list.length) - 1]
-          : { status: 599, data: { error: 'no route ' + key } };
-        const entry = { scripted, resolve: null };
-        requests.push(entry);
-        record({ port: 'api', method, url, data });
-        const respond = (r) => ({ status: r.status, ok: r.status >= 200 && r.status < 300, data: plain(r.data) });
-        if (scripted.defer) return new Promise((resolve) => { entry.resolve = (r) => resolve(respond(r)); });
-        return Promise.resolve(respond(scripted));
-      };
-
-      const reload = async () => {
-        record({ port: 'reload' });
-        if (scenario.serverTree) rawModel.load(scenario.serverTree);
-      };
-
-      const ports = {
-        api: apiPort,
-        confirm: (message) => {
-          const answer = answers.length ? !!answers.shift() : false;
-          record({ port: 'confirm', message, answer });
-          return answer;
-        },
-        status: (message, isError) => record({ port: 'status', message, isError: !!isError }),
-        reload,
-        model: spy(rawModel, 'model', ['addNote', 'addFolder', 'renameFolder', 'moveItems', 'removeItems']),
-        selection: spy(rawSelection, 'selection', ['reveal', 'selectOnly', 'clear']),
-        doc: {
-          current: () => (docState.current ? { ...docState.current } : null),
-          isDirty: () => docState.dirty,
-          confirmDiscard: () => { record({ port: 'doc', op: 'confirmDiscard' }); return { ok: docState.discardOk }; },
-          flushDraft: () => { record({ port: 'doc', op: 'flushDraft' }); },
-          open: async (id, opts) => {
-            record({ port: 'doc', op: 'open', id, opts: opts || null });
-            docState.current = { id, binned: false };
-            docState.dirty = false;
-            return { ok: true };
-          },
-          close: () => { record({ port: 'doc', op: 'close' }); docState.current = null; },
-        },
-        drafts: {
-          ids: () => [...drafts],
-          remove: (id) => {
-            record({ port: 'drafts', op: 'remove', id });
-            const at = drafts.indexOf(id);
-            if (at >= 0) drafts.splice(at, 1);
-          },
-        },
-        bin: {
-          reload: async () => { record({ port: 'bin', op: 'reload' }); },
-          count: () => binState.count,
-        },
-        label: (type) => labels[type] || 'document',
-        ui: {
-          focusTitle: () => record({ port: 'ui', op: 'focusTitle' }),
-          focusTitleIfOutsideEditor: () => record({ port: 'ui', op: 'focusTitleIfOutsideEditor' }),
-          revealRow: (type, id) => record({ port: 'ui', op: 'revealRow', type, id }),
-          focusRow: (type, id) => record({ port: 'ui', op: 'focusRow', type, id }),
-        },
-        onChange: (change) => {
-          changes.push(plain(change));
-          record({ port: 'onChange', kind: change.kind });
-        },
-      };
-
-      const ops = mod.createTreeOperations(ports);
-      const results = [];
-      for (const step of scenario.steps) {
-        try {
-          if (step.call) {
-            const value = ops[step.call](...(step.args || []));
-            if (step.name) {
-              pending[step.name] = Promise.resolve(value);
-              pending[step.name].catch(() => {});
-              results.push(null);
-            } else {
-              results.push(plain(await value));
-            }
-          } else if (step.await) {
-            results.push(plain(await pending[step.await]));
-          } else if (step.resolve !== undefined) {
-            const entry = requests[step.resolve];
-            entry.resolve({ ...entry.scripted, ...(step.with || {}) });
-            await flush();
-            results.push(null);
-          } else if (step.answers) {
-            answers.push(...step.answers);
-            results.push(null);
-          } else if (step.sel) {
-            results.push(plain(rawSelection[step.sel](...(step.args || []))));
-          } else if (step.model) {
-            results.push(plain(rawModel[step.model](...(step.args || []))));
-          } else if (step.doc) {
-            Object.assign(docState, step.doc);
-            results.push(null);
-          } else if (step.bin !== undefined) {
-            binState.count = step.bin;
-            results.push(null);
-          } else if (step.drafts) {
-            drafts.splice(0, drafts.length, ...step.drafts);
-            results.push(null);
-          } else if (step.freeze !== undefined) {
-            frozen = step.freeze ? { folders: plain(rawModel.folders()), notes: plain(rawModel.notes()) } : null;
-            results.push(null);
-          } else {
-            results.push({ error: 'unknown step ' + JSON.stringify(step) });
-          }
-        } catch (error) {
-          results.push({ error: String((error && error.message) || error) });
-        }
-      }
-
-      process.stdout.write(JSON.stringify({
-        results,
-        log,
-        changes,
-        state: {
-          folders: rawModel.folders(),
-          notes: rawModel.notes(),
-          selection: plain(rawSelection.snapshot()),
-          editing: plain(ops.editing()),
-          doc: docState.current ? { ...docState.current } : null,
-          dirty: docState.dirty,
-          drafts: [...drafts],
-          bin: binState.count,
-        },
-      }));
-    });
-    JS;
-
-    private static ?bool $nodeAvailable = null;
 
     // Fixtures
 
@@ -417,9 +240,6 @@ final class TreeOperationsTest extends TestCase
      */
     private function scenario(array $steps, array $setup = []): array
     {
-        if (!self::nodeAvailable()) {
-            self::markTestSkipped('node is not installed');
-        }
         $scenario = [
             'folders' => $setup['folders'] ?? self::folders(),
             'notes' => $setup['notes'] ?? self::notes(),
@@ -431,35 +251,7 @@ final class TreeOperationsTest extends TestCase
             'serverTree' => $setup['serverTree'] ?? null,
             'steps' => $steps,
         ];
-        $code = str_replace(
-            ['__MODULE__', '__MODEL__', '__SELECTION__'],
-            ['file://' . self::MODULE, 'file://' . self::MODEL, 'file://' . self::SELECTION],
-            self::DRIVER,
-        );
-        $process = proc_open(
-            ['node', '--input-type=module', '-e', $code],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-        );
-        self::assertIsResource($process);
-        fwrite($pipes[0], json_encode($scenario, JSON_THROW_ON_ERROR));
-        fclose($pipes[0]);
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        $exit = proc_close($process);
-        self::assertSame(0, $exit, "node failed: $stderr");
-        return json_decode((string) $stdout, true, 512, JSON_THROW_ON_ERROR);
-    }
-
-    private static function nodeAvailable(): bool
-    {
-        if (self::$nodeAvailable === null) {
-            exec('command -v node 2>/dev/null', $out, $code);
-            self::$nodeAvailable = $code === 0;
-        }
-        return self::$nodeAvailable;
+        return $this->node('tree-operations.mjs', $scenario);
     }
 
     /**
