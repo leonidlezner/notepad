@@ -48,8 +48,6 @@ const editor = {
   },
 };
 
-let pendingReload = null;
-
 function handle(change) {
   switch (change.kind) {
     case 'opened':
@@ -85,7 +83,6 @@ function handle(change) {
     case 'failed':
       if (change.during !== 'open') break;
       syncUrl('replace', (instance.current() || {}).id || null);
-      if (change.reason !== 'type') pendingReload = emitAsync('tree:reload');
       break;
     default:
   }
@@ -104,20 +101,18 @@ const instance = createOpenDocument({
   onChange: handle,
 });
 
-// A failed open waits for the tree reload it caused before it answers.
-async function openAndWait(start) {
-  pendingReload = null;
-  const result = await start();
-  if (pendingReload) await pendingReload;
+// A failed open (not found, or a server error) reloads the tree and waits for it before it answers. A stale call, which a
+// newer open replaced, reloads nothing and waits for nothing.
+async function openAndReload(id, options) {
+  closeOverlay();
+  const result = await instance.open(id, options);
+  if (!result.ok && (result.reason === 'missing' || result.reason === 'failed')) await emitAsync('tree:reload');
   return result;
 }
 
 export const doc = {
   ...instance,
-  open: (id, options) => openAndWait(() => {
-    closeOverlay();
-    return instance.open(id, options);
-  }),
+  open: openAndReload,
   openBinned: (id, options) => {
     closeOverlay();
     return instance.openBinned(id, options);
