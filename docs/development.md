@@ -26,7 +26,7 @@ How to set up the project, run it, test it, and what to watch out for. For what 
 | Users | `bin/create-user.php`, `bin/set-password.php`, `bin/delete-user.php` (add `--password-stdin` or `--yes` for scripts) |
 | API tests | `vendor/bin/phpunit --no-coverage` (about 2.5 min) |
 | UI tests | `php bin/test-ui.php` (parallel, 3 workers, about 1.3 min; `--workers=N`) or `vendor/bin/phpunit --testsuite ui --no-coverage` (one process, about 3.5 min) |
-| Suites a change needs | `php bin/test-changed.php` (prints the plan; `--run` runs it, one suite after the other) |
+| Suites a change needs | `php bin/test-changed.php` (prints the plan; `--run` runs it, one suite after the other). The rule is `bin/TestPlan.php`, tested by `tests/TestPlanTest.php`: a frontend change runs the node module tests (the classes that `use RunsNode;`), then the UI suite |
 | One class | add `--filter <Class>` |
 | All checks | `composer check`: PHP syntax, PHPStan level 8 (`phpstan.neon`), ESLint (`tools/lint`, `npm ci` there once), then the suites the change needs |
 | One check | `composer lint:php`, `composer analyse`, `composer lint:js` |
