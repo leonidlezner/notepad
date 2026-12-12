@@ -18,33 +18,18 @@ function git(string $root, string $args): array
     return array_values(array_filter($lines, fn (string $l): bool => $l !== ''));
 }
 
-$files = array_unique([
+$files = array_values(array_unique([
     ...git($root, 'diff --name-only ' . escapeshellarg($base) . '...HEAD'),
     ...git($root, 'diff --name-only HEAD'),
     ...git($root, 'ls-files --others --exclude-standard'),
-]);
+]));
 
-$api = false;
-$ui = false;
-foreach ($files as $file) {
-    if (preg_match('#(?:^docs/)|(?:^\.agents/)|(?:^[^/]+\.md$)#', $file)) {
-        continue;                                   // documentation: nothing to run
-    }
-    if (str_starts_with($file, 'tests/Ui/')) {
-        $ui = true;
-    } elseif (str_starts_with($file, 'public/static/') || str_starts_with($file, 'tools/') || $file === 'public/router.php') {
-        $ui = true;                                 // frontend: only the browser tests exercise it
-    } elseif (str_starts_with($file, 'tests/') && !preg_match('#^tests/(bootstrap|DatabaseTestCase|TestDatabase|TestUsers)#', $file)) {
-        $api = true;
-    } else {
-        $api = $ui = true;                          // backend, templates, test infrastructure, anything unknown
-    }
-}
+require_once __DIR__ . '/TestPlan.php';
 
-$plan = array_filter([
-    $api ? ['API suite', 'vendor/bin/phpunit --no-coverage --no-progress'] : null,
-    $ui ? ['UI suite', 'php bin/test-ui.php'] : null,
-]);
+$plan = array_map(
+    static fn (array $step): array => [$step['name'], $step['command']],
+    \Notebook\Tools\TestPlan::forFiles($files, \Notebook\Tools\TestPlan::nodeTestClasses($root . '/tests')),
+);
 
 printf("%d changed file(s) against %s.\n", count($files), $base);
 if (!$plan) {
